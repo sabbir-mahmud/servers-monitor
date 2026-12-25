@@ -314,11 +314,11 @@ class Device(Machine):
 
     @property
     def controls_owner_ok(self) -> bool:
-        """Whose computer it is allows controls: a solo developer's own, or one assigned to
-        a child or a staff member (select_related("account", "person") avoids queries)."""
-        if self.account.kind == "solo":
-            return True
-        return self.person is not None and self.person.kind in CONTROLLED_PEOPLE
+        """Whose computer it is allows controls: a solo developer's own (assigned to nobody),
+        or a child's or staff member's (select_related("account", "person") avoids queries)."""
+        if self.person is None:
+            return self.account.kind == "solo"
+        return self.person.kind in CONTROLLED_PEOPLE
 
     @property
     def can_block(self) -> bool:

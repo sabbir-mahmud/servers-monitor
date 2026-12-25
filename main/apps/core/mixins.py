@@ -23,6 +23,15 @@ class StaffViewMixin(LoginRequiredMixin, PermissionRequiredMixin):
         return super().handle_no_permission()
 
 
+class ActivityViewMixin(StaffViewMixin):
+    """Pages that show where people are or what they do: also needs the activity right."""
+
+    def has_permission(self):
+        from apps.tenants.permissions import can_see_activity
+
+        return super().has_permission() and can_see_activity(self.request)
+
+
 class HtmxTemplateMixin:
     """Render a named template partial for HTMX requests (Django 6 `{% partialdef %}`)."""
 

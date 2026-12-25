@@ -11,6 +11,23 @@ The project is now **NexGuard**: one install serves many separate accounts. Agen
 working without an upgrade (`server-monitor-agent`, `smctl` and the relay keys keep their
 names); upgrading gets the relay backlog fixes below.
 
+### Removed
+
+- **The REST API, API tokens and Prometheus `/metrics`.** Machines and the dashboard talk
+  only through the relay. **Upgrading deletes the token table**, and scripts that used
+  `/api/v1/` or `/metrics` stop working. `API_RATE_LIMIT` is ignored.
+
+### Security
+
+- **Location, places, screen time, websites, Wi-Fi names and network addresses are only for
+  owners, admins and guardians.** Before, every Operator and Viewer of an account could open
+  them. Superusers need one of those roles too, and Django's admin no longer lists device
+  alerts. An SOS still shows to everyone, without the location for other roles.
+- **Looking is audited:** `activity.view`, once a day per viewer and person.
+- **Guardians hold no server, automation or shell permission**, whatever the account type.
+- **Solo accounts:** screen time, websites and blocking are only for your own devices, or a
+  child's; never a partner's or relative's.
+
 ### Added
 
 - **Android phone controls (NexGuard app 1.2).** A child's or staff member's Android

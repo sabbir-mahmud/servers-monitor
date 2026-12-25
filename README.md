@@ -6,10 +6,10 @@
 without opening a single inbound port.**
 
 Live health · containers and processes · uptime from many places ·
-rolling and scheduled deploys · alerts everywhere · SSO, 2FA and an API · full audit trail
+rolling and scheduled deploys · alerts everywhere · SSO and 2FA · full audit trail
 
 [Quick start](#quick-start) · [Features](#features) · [How it works](#how-it-works) ·
-[Docs](#documentation) · [API](docs/api.md) · [Security](docs/security.md) ·
+[Docs](#documentation) · [Security](docs/security.md) ·
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 ![License](https://img.shields.io/badge/license-Apache%202.0-blue)
@@ -51,7 +51,7 @@ internet, or every server needs SSH keys, VPNs and open ports. NexGuard needs ne
 | **Notifications** | Telegram, email, Slack, Discord, ntfy, Gotify, Pushover, PagerDuty, webhooks and **browser push**, with routing rules, reminders until acknowledged, retries and a delivery log. |
 | **Maintenance windows** | Schedule a window or press **Mute** on any server or app: alerts are still recorded, nobody gets paged. |
 | **Teams** | Viewer / Operator / Admin roles, invitations or **single sign-on (OIDC)** with group-to-role mapping, **two-factor sign-in**, self-service or admin password resets. |
-| **Integrations** | A token-authenticated **REST API** and **Prometheus `/metrics`**; an installable web app. |
+| **Web app** | Installable, with an offline page and push alerts. |
 | **Trust the system** | A watchdog for the dashboard itself, daily backups (plus optional Litestream), a Redis usage meter and a System page. |
 | **Agent upgrades** | Upgrade one agent or the whole fleet in batches from the dashboard, with no SSH: opt-in per server, release tags only, checksum-verified. |
 | **`smctl`** | One command on each server to detect services, add deploy actions, manage sudo rules, wrap cron jobs, turn on probes and remote upgrades, diagnose problems and upgrade. |
@@ -150,12 +150,11 @@ Full reference: [docs/agent.md](docs/agent.md).
 
 | Guide | What's inside |
 |---|---|
-| [Features](docs/features.md) | Every feature, grouped by area: accounts, servers, monitors, alerts, computers, phones, API. |
+| [Features](docs/features.md) | Every feature, grouped by area: accounts, servers, monitors, alerts, computers, phones. |
 | [Deployment](docs/deployment.md) | `run.sh`, systemd and Raspberry Pi installs, HTTPS options, backups, upgrades, Redis cost |
 | [Devices](docs/devices.md) | Connecting Windows, Mac and Linux computers with one link, what gets installed, removing |
 | [Agent & smctl](docs/agent.md) | Installing on servers, the allowlist, every `smctl` command, upgrades, troubleshooting |
 | [Configuration](docs/configuration.md) | Every environment variable with its default, including single sign-on |
-| [REST API](docs/api.md) | Tokens, endpoints, running actions from CI, Prometheus scraping |
 | [Architecture](docs/architecture.md) | The relay protocol, job lifecycle, health model, alerting and notifications |
 | [Security model](docs/security.md) | Threat model, signed commands, verified installs, hardening checklist |
 

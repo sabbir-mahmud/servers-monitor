@@ -1,6 +1,6 @@
 """Keeping every query inside the current account.
 
-Rules (tests/test_isolation.py checks them for every page and API endpoint):
+Rules (tests/test_isolation.py checks them for every page):
 
 - Views use `AccountScopedMixin` (CBVs with a model) or `scoped(request, Model)` /
   `get_scoped_or_404(...)`. Never `Model.objects` directly with an id from the URL.

@@ -360,8 +360,10 @@ def test_people_page_sums_up_each_child(client, parent, family, sara):
     assert f"?person={Person.objects.get(name='Zayn').pk}" in page
 
 
-def test_parents_are_not_told_about_the_server_relay(client, parent, viewer):
+def test_parents_are_not_told_about_the_server_relay(client, parent, viewer, monkeypatch):
     """The relay only matters for servers; a parent has none."""
+    # A relay really running on this machine must not decide the test.
+    monkeypatch.setattr("apps.agent_api.relay.is_alive", lambda: False)
     client.force_login(parent)
     assert "relay process" not in client.get(reverse("tenants:people")).content.decode()
     client.force_login(viewer)  # a company member who can see servers still is

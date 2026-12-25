@@ -377,7 +377,6 @@ class AccountView(LoginRequiredMixin, TemplateView):
         ctx["role"] = Role(role).label if role else None
         ctx["role_help"] = ROLE_HELP.get(role, "")
         ctx["has_2fa"] = twofactor.is_enabled(self.request.user)
-        ctx["api_tokens"] = self.request.user.api_tokens.filter(revoked_at__isnull=True).count()
         ctx["memberships"] = Membership.objects.filter(user=self.request.user).select_related(
             "account"
         )

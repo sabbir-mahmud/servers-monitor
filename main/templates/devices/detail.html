@@ -55,7 +55,7 @@
   <div class="statbar-item">
     <span class="statbar-label">Network</span>
     <span class="statbar-value">{% if device.network == "wifi" %}Wi-Fi{% elif device.network == "none" %}No connection{% elif device.network %}{{ device.network|title }}{% else %}—{% endif %}</span>
-    <span class="statbar-sub text-truncate">{% if device.network_name %}{{ device.network_name }}{% elif device.last_ip %}from {{ device.last_ip }}{% else %}Not reported{% endif %}</span>
+    <span class="statbar-sub text-truncate">{% if not SEES_ACTIVITY %}&nbsp;{% elif device.network_name %}{{ device.network_name }}{% elif device.last_ip %}from {{ device.last_ip }}{% else %}Not reported{% endif %}</span>
   </div>
 </section>
 
@@ -190,7 +190,15 @@
 </section>
 {% endif %}
 
-{% if device.has_location %}
+{% if not SEES_ACTIVITY %}
+<section class="card loc-hint" aria-labelledby="private-title">
+  <span class="map-empty-icon">{% icon "lock" 20 %}</span>
+  <div class="min-w-0 flex-grow-1">
+    <h2 class="loc-hint-title" id="private-title">Location and activity are private</h2>
+    <p class="small text-body-secondary mb-0">Your role shows this device's health. Only the people who manage this account see where it is, its screen time and websites.</p>
+  </div>
+</section>
+{% elif device.has_location %}
 <section class="card loc-card" aria-labelledby="where-title">
   <div class="map-card-head">
     <div class="min-w-0">
@@ -248,7 +256,7 @@
     {% if ACCOUNT.kind != "solo" %}<div><dt>Belongs to</dt><dd>{% if device.person %}<a href="{% url 'tenants:person_detail' device.person.pk %}">{{ device.person.name }}</a>{% else %}Shared{% endif %}</dd></div>{% else %}<div><dt>Checks in</dt><dd>Every {{ device.checkin_seconds|every }}</dd></div>{% endif %}
     <div><dt>Paired</dt><dd>{% if device.paired_at %}{{ device.paired_at|date:"j M Y, H:i" }}{% else %}Not yet{% endif %}</dd></div>
     <div><dt>App</dt><dd>{{ device.app_version|default:"—" }}</dd></div>
-    <div><dt>Last address</dt><dd class="num">{{ device.last_ip|default:"—" }}</dd></div>
+    {% if SEES_ACTIVITY %}<div><dt>Last address</dt><dd class="num">{{ device.last_ip|default:"—" }}</dd></div>{% endif %}
   </dl>
   {% if perms.devices.delete_device %}
   <div class="dlist-foot justify-content-between">

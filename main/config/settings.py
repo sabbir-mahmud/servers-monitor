@@ -52,7 +52,6 @@ INSTALLED_APPS = [
     "apps.alerts",
     "apps.monitors",
     "apps.agent_api",
-    "apps.api",
 ]
 
 MIDDLEWARE = [
@@ -286,8 +285,6 @@ BACKUP_DIR = config("BACKUP_DIR", default="")
 BACKUP_KEEP = config("BACKUP_KEEP", default=14, cast=int)
 # Browser push: the contact push services see (mailto: or https:). Default: DEFAULT_FROM_EMAIL.
 WEBPUSH_CONTACT = config("WEBPUSH_CONTACT", default="")
-# REST API (/api/v1/) and /metrics: requests per minute per token.
-API_RATE_LIMIT = config("API_RATE_LIMIT", default=120, cast=int)
 
 # Agents install from GitHub, not from this dashboard (which isn't reachable from servers).
 AGENT_REPO = config("AGENT_REPO", default="sabbir-mahmud/servers-monitor")

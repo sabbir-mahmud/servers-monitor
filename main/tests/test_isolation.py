@@ -13,7 +13,6 @@ from django.utils import timezone
 
 from apps.alerts import delivery, maintenance
 from apps.alerts.models import Alert, AlertKind, Channel, MaintenanceWindow, Severity
-from apps.api.models import ApiToken
 from apps.audit.models import AuditLog
 from apps.automations.models import Automation
 from apps.devices.models import Device
@@ -59,13 +58,12 @@ def globex(django_user_model):
     device = Device.objects.create(account=b, person=person, platform="windows",
                                    name="globex-laptop", token_hash="globex-token")  # fmt: skip
     invite, _ = Invitation.issue(b, "new@globex.test", "viewer", boss)
-    token, raw = ApiToken.issue(boss, b, "globex-ci", "operate")
     AuditLog.objects.create(account=b, action="server.create", target="globex-secret-audit")
     return {
         "account": b, "boss": boss, "server": server, "group": group, "monitor": monitor,
         "channel": channel, "window": window, "job": job, "command": command,
         "schedule": schedule, "alert": alert,
-        "person": person, "invite": invite, "token": raw, "device": device,
+        "person": person, "invite": invite, "device": device,
     }  # fmt: skip
 
 
@@ -216,28 +214,6 @@ def test_jobs_refuse_servers_of_another_account(admin_user, globex):
         ops.create_job(admin_user, "deploy_api", {}, [globex["server"]])
 
 
-def test_api_token_sees_only_its_account(client, admin_user, globex):
-    _, raw = ApiToken.issue(admin_user, acme(), "ci", "operate")
-    auth = {"HTTP_AUTHORIZATION": f"Bearer {raw}"}
-    for name in ("api_servers", "api_monitors", "api_alerts", "api_jobs"):
-        body = client.get(reverse(name), **auth).content.decode()
-        assert "globex" not in body, name
-    for name, key in (("api_server", "server"), ("api_monitor", "monitor"),
-                      ("api_job", "job"), ("api_command", "command")):  # fmt: skip
-        assert client.get(reverse(name, args=[globex[key].pk]), **auth).status_code == 404
-    resp = client.post(reverse("api_jobs"), {"action": "deploy_api", "servers": ["globex-db"]},
-                       content_type="application/json", **auth)  # fmt: skip
-    assert resp.status_code == 400 and not Job.objects.filter(account=acme()).exists()
-    assert "globex" not in client.get(reverse("metrics"), **auth).content.decode()
-
-
-def test_api_token_stops_when_its_owner_leaves_the_account(client, globex):
-    auth = {"HTTP_AUTHORIZATION": f"Bearer {globex['token']}"}
-    assert client.get(reverse("api_servers"), **auth).status_code == 200
-    globex["account"].memberships.filter(user=globex["boss"]).delete()
-    assert client.get(reverse("api_servers"), **auth).status_code == 403
-
-
 def test_alerts_only_reach_their_own_accounts_channels(monkeypatch, globex):
     sent = []
     monkeypatch.setattr(delivery, "send", lambda channel, *a, **kw: sent.append(channel.name))
@@ -307,7 +283,7 @@ def family_owner(django_user_model):
 @pytest.mark.parametrize(
     "url_name",
     ["fleet:dashboard", "fleet:server_create", "monitors:list", "operations:job_list",
-     "operations:job_create", "alerts:maintenance", "api_tokens"],
+     "operations:job_create", "alerts:maintenance"],
 )  # fmt: skip
 def test_family_accounts_have_no_infrastructure(client, family_owner, url_name):
     client.force_login(family_owner)
@@ -343,7 +319,6 @@ def test_solo_accounts_have_no_team_or_people(client, django_user_model, setting
     settings.REQUIRE_2FA_FOR_ADMINS = False
     client.force_login(dev)
     assert client.get(reverse("fleet:dashboard"), {"kind": "server"}).status_code == 200
-    assert client.get(reverse("api_tokens")).status_code == 200
     for name in ("users:list", "users:invite", "tenants:people"):
         assert client.get(reverse(name)).status_code == 403
 

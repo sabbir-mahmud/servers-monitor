@@ -16,6 +16,7 @@ from apps.users import accounts
 from . import services
 from .forms import AccountSettingsForm, PersonForm
 from .models import Membership, Person
+from .permissions import can_see_activity
 from .roles import KIND_HELP, Kind
 from .scoping import AccountScopedMixin
 
@@ -159,6 +160,7 @@ class PersonListView(StaffViewMixin, AccountScopedMixin, ListView):
         return _with_devices(self.request, super().get_queryset())
 
     def get_context_data(self, **kwargs):
+        from apps.devices import activity
         from apps.devices.models import COMPUTERS, PHONES, Device, Platform, summarize
 
         ctx = super().get_context_data(**kwargs)
@@ -170,6 +172,10 @@ class PersonListView(StaffViewMixin, AccountScopedMixin, ListView):
         for person in people:
             person.summary = summarize(person.devices.all() if show_devices else [])
         everything = [d for p in people for d in p.summary["devices"]] + unassigned
+
+        totals = summarize(everything)
+        if totals["last_location"]:
+            activity.record_viewed(self.request, "Everyone (People)")
 
         # Search in Python: a family has a handful of people, a company a few hundred.
         query = self.request.GET.get("q", "").strip()
@@ -183,7 +189,7 @@ class PersonListView(StaffViewMixin, AccountScopedMixin, ListView):
             unassigned=unassigned,
             show_devices=show_devices,
             family=self.request.account.kind == "family",
-            totals=summarize(everything),
+            totals=totals,
             # Quick "add a device" buttons on a child with none yet.
             platforms=[Platform(p) for p in (*PHONES, *COMPUTERS)],
         )
@@ -202,15 +208,18 @@ class PersonDetailView(StaffViewMixin, AccountScopedMixin, DetailView):
         return _with_devices(self.request, super().get_queryset())
 
     def get_context_data(self, **kwargs):
-        from apps.devices import maps
+        from apps.devices import activity, maps
         from apps.devices.models import COMPUTERS, PHONES, DeviceLocation, Platform, summarize
 
         person = self.object
         show_devices = self.request.user.has_perm("devices.view_device")
         summary = summarize(person.devices.all() if show_devices else [])
-        located = summary["last_location"]
+        sees = show_devices and can_see_activity(self.request)
+        located = summary["last_location"] if sees else None
+        if located:
+            activity.record_viewed(self.request, person)
         recent = []
-        if show_devices:
+        if sees:
             recent = list(
                 DeviceLocation.objects.filter(
                     device__person=person, device__account=self.request.account

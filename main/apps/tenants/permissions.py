@@ -1,7 +1,7 @@
 """Answer `user.has_perm()` from the user's role in the *current* account.
 
 The current account is bound to the user object for the request (CurrentAccountMiddleware,
-the API token check) or for a background run (`bind(user, account)` before a scheduled
+which every page passes) or for a background run (`bind(user, account)` before a scheduled
 job). With nothing bound, a user has no permissions at all: forgetting to bind fails
 closed. Django Groups are no longer consulted, so a group left over from an old install
 can't grant anything either. Superusers keep Django's built-in "every permission"; they
@@ -9,6 +9,7 @@ are the operators of the whole installation.
 """
 
 from .models import Account, Membership
+from .roles import ACTIVITY_VIEW
 
 ATTR = "_membership"
 
@@ -53,3 +54,11 @@ def bind_account(user, account: Account | None) -> Membership | None:
 
 def membership_of(user) -> Membership | None:
     return getattr(user, ATTR, None)
+
+
+def can_see_activity(request) -> bool:
+    """May this person see where people are and what they do (location, places, screen time,
+    websites) in the current account? Asked of the membership, not `has_perm`: running the
+    installation (superuser) is no reason to see someone's whereabouts."""
+    membership = getattr(request, "membership", None)
+    return membership is not None and ACTIVITY_VIEW in membership.permissions

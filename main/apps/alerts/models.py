@@ -32,6 +32,13 @@ class Severity(models.TextChoices):
     CRITICAL = "critical", "Critical"
 
 
+class AlertQuerySet(models.QuerySet):
+    def visible(self, sees_activity: bool):
+        """Without the activity right, arrivals and departures are left out: they say where
+        someone is. SOS stays (it's an emergency), shown without the location."""
+        return self if sees_activity else self.exclude(kind=AlertKind.PLACE)
+
+
 class Alert(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
     # Copied from the server or monitor when the alert opens: routing and listing filter
@@ -63,6 +70,8 @@ class Alert(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     acknowledged_at = models.DateTimeField(null=True, blank=True)
+
+    objects = AlertQuerySet.as_manager()
 
     class Meta:
         ordering = ["-opened_at"]
@@ -109,6 +118,14 @@ class Alert(models.Model):
     @property
     def is_open(self) -> bool:
         return self.resolved_at is None
+
+    @property
+    def message_without_location(self) -> str:
+        """For people who may not see where someone is: an SOS message carries coordinates."""
+        if self.kind != AlertKind.SOS or self.device is None:
+            return self.message
+        who = self.device.person.name if self.device.person_id else self.device.name
+        return f"SOS from {who}. An owner or admin can see where."
 
 
 SEVERITY_RANK = {Severity.WARNING: 1, Severity.CRITICAL: 2}

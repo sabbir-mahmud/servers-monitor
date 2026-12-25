@@ -11,11 +11,12 @@ from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 from apps.audit.services import record
 from apps.core.mixins import HtmxTemplateMixin, StaffViewMixin
 from apps.core.utils import safe_next
+from apps.tenants.permissions import can_see_activity
 from apps.tenants.scoping import AccountScopedMixin, get_scoped_or_404, scoped
 
 from . import delivery, maintenance
 from .forms import ChannelForm, MaintenanceForm
-from .models import Alert, Channel, ChannelKind, Delivery, MaintenanceWindow
+from .models import Alert, AlertKind, Channel, ChannelKind, Delivery, MaintenanceWindow
 
 
 class AlertListView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, ListView):
@@ -27,14 +28,19 @@ class AlertListView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, ListV
     model = Alert
 
     def get_queryset(self):
-        qs = super().get_queryset().select_related("server", "monitor", "device", "acknowledged_by")
+        sees_activity = can_see_activity(self.request)
+        qs = super().get_queryset().visible(sees_activity)
+        qs = qs.select_related("server", "monitor", "device__person", "acknowledged_by")
         state = self.request.GET.get("state", "open")
         if state == "open":
             qs = qs.filter(resolved_at__isnull=True)
         elif state == "resolved":
             qs = qs.filter(resolved_at__isnull=False)
         if q := self.request.GET.get("q", "").strip():
-            qs = qs.filter(Q(server__name__icontains=q) | Q(message__icontains=q))
+            in_message = Q(message__icontains=q)
+            if not sees_activity:  # searching must not reveal the location either
+                in_message &= ~Q(kind=AlertKind.SOS)
+            qs = qs.filter(Q(server__name__icontains=q) | in_message)
         return qs
 
     def get_context_data(self, **kwargs):
@@ -51,7 +57,11 @@ class AlertAcknowledgeView(StaffViewMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, pk):
-        alert = get_scoped_or_404(request, Alert.objects.select_related("server"), pk=pk)
+        alert = get_scoped_or_404(
+            request,
+            Alert.objects.visible(can_see_activity(request)).select_related("server"),
+            pk=pk,
+        )
         if alert.acknowledged_at is None:
             alert.acknowledged_by, alert.acknowledged_at = request.user, timezone.now()
             alert.save(update_fields=["acknowledged_by", "acknowledged_at"])

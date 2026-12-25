@@ -81,13 +81,3 @@ def backfill_audit(apps, schema_editor):
     AuditLog = apps.get_model("audit", "AuditLog")
     if AuditLog.objects.filter(account__isnull=True).exists():
         AuditLog.objects.filter(account__isnull=True).update(account=default_account(apps))
-
-
-def backfill_tokens(apps, schema_editor):
-    """API tokens act in their owner's (only) account."""
-    ApiToken = apps.get_model("api", "ApiToken")
-    Membership = apps.get_model("tenants", "Membership")
-    for token in ApiToken.objects.filter(account__isnull=True):
-        m = Membership.objects.filter(user_id=token.owner_id).order_by("created_at").first()
-        token.account_id = m.account_id if m else default_account(apps).pk
-        token.save(update_fields=["account"])

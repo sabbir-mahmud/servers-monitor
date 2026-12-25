@@ -11,3 +11,8 @@ class AlertAdmin(admin.ModelAdmin):
     list_select_related = ("server",)
     readonly_fields = ("opened_at",)
     autocomplete_fields = ("server",)
+
+    def get_queryset(self, request):
+        # Every account's alerts are listed here. Device alerts say where people are and
+        # what they did: whoever runs the installation has no business reading them.
+        return super().get_queryset(request).filter(device__isnull=True)

@@ -43,7 +43,7 @@
 {% endfor %}
 
 {% if s.devices %}
-<section class="statbar" aria-label="Summary">
+<section class="statbar{% if not SEES_ACTIVITY %} is-3{% endif %}" aria-label="Summary">
   <div class="statbar-item">
     <span class="statbar-label">Status</span>
     <span class="statbar-value {% if s.online %}text-good{% elif s.attention %}text-critical{% endif %}">{% if s.online %}Online{% elif s.waiting == s.total %}Not paired{% else %}Offline{% endif %}</span>
@@ -54,11 +54,11 @@
     {% with d=s.last_active %}<span class="statbar-value">{% if d %}{% if d.state == "online" %}Now{% else %}{{ d.last_seen_at|ago }}{% endif %}{% else %}—{% endif %}</span>
     <span class="statbar-sub text-truncate">{% if d %}on {{ d.name }}{% else %}Nothing paired yet{% endif %}</span>{% endwith %}
   </div>
-  <div class="statbar-item">
+  {% if SEES_ACTIVITY %}<div class="statbar-item">
     <span class="statbar-label">Last location</span>
     {% with d=s.last_location %}<span class="statbar-value">{% if d %}{{ d.location_at|ago }}{% else %}—{% endif %}</span>
     <span class="statbar-sub text-truncate">{% if d %}from {{ d.name }}{% elif has_phone %}Waiting for the phone{% else %}Needs a phone{% endif %}</span>{% endwith %}
-  </div>
+  </div>{% endif %}
   <div class="statbar-item">
     <span class="statbar-label">Battery</span>
     {% with d=s.lowest_battery %}<span class="statbar-value {% if d.battery_low %}text-critical{% endif %}">{% if d %}{{ d.battery_percent }}%{% else %}—{% endif %}</span>
@@ -90,7 +90,7 @@
       <div class="drow-cell"><span class="drow-label">Battery</span>{% if d.battery_percent is not None %}
         <span class="batt {% if d.battery_low %}is-low{% elif d.charging %}is-charging{% endif %}"><span class="batt-body" aria-hidden="true"><span class="batt-fill" style="width: {{ d.battery_percent }}%"></span></span><span class="batt-text">{% if d.charging %}<span class="batt-bolt">{% icon "bolt" 11 %}</span>{% endif %}{{ d.battery_percent }}%</span></span>{% else %}<span class="prow-muted">—</span>{% endif %}</div>
       <div class="drow-cell"><span class="drow-label">Storage</span>{% if d.storage_used_percent is not None %}<span class="prow-strong">{{ d.storage_free|filesizeformat }} free</span>{% else %}<span class="prow-muted">—</span>{% endif %}</div>
-      <div class="drow-cell"><span class="drow-label">Location</span>{% if d.has_location %}<span class="prow-strong">{{ d.location_at|ago }}</span>{% elif d.is_phone %}<span class="prow-muted">Not shared yet</span>{% else %}<span class="prow-muted">Not on computers</span>{% endif %}</div>
+      <div class="drow-cell"><span class="drow-label">Location</span>{% if not SEES_ACTIVITY %}<span class="prow-muted">Private</span>{% elif d.has_location %}<span class="prow-strong">{{ d.location_at|ago }}</span>{% elif d.is_phone %}<span class="prow-muted">Not shared yet</span>{% else %}<span class="prow-muted">Not on computers</span>{% endif %}</div>
       {% else %}
       <div class="drow-wait">Enter the pairing code in the {{ SITE_NAME }} app on the {{ d.get_platform_display }}. <a href="{% url 'devices:pair' d.pk %}">Pairing steps</a></div>
       {% endif %}
@@ -107,7 +107,7 @@
   {% endif %}
 </section>
 
-{% if not map and not map_device %}
+{% if SEES_ACTIVITY and not map and not map_device %}
 <section class="card loc-hint" aria-labelledby="loc-title">
   <span class="map-empty-icon">{% icon "map-pin" 20 %}</span>
   <div class="min-w-0 flex-grow-1">

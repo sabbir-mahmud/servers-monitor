@@ -191,3 +191,24 @@ def summary(device: Device, day: date) -> dict:
             .distinct()
         ),
     }
+
+
+def record_viewed(request, subject) -> None:
+    """Audit that someone looked at a person's location or activity: once a day per viewer
+    and subject (a Person, a Device nobody is assigned to, or a page showing everyone), so
+    an open page doesn't fill the log. Looking at your own devices isn't recorded."""
+    from apps.audit.models import AuditLog
+    from apps.audit.services import record
+    from apps.tenants.permissions import can_see_activity
+
+    if not can_see_activity(request):
+        return  # they were shown none of it
+    if getattr(subject, "platform", None) and request.account.kind == "solo":
+        return  # assigned to nobody in a solo account: the developer's own
+    key = str(getattr(subject, "pk", subject))
+    today = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    if not AuditLog.objects.filter(
+        account=request.account, actor=request.user, action="activity.view",
+        created_at__gte=today, data__subject=key,
+    ).exists():  # fmt: skip
+        record(request, "activity.view", target=str(subject), subject=key)

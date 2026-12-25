@@ -4,7 +4,7 @@
 
 | Component | Where | What it is |
 |---|---|---|
-| **web** | `main/` | Django 6.1 UI with server-rendered templates and HTMX (no JavaScript framework), a token-authenticated JSON API (`/api/v1/`, `/metrics`) and an installable web app (service worker for the offline page and push alerts). |
+| **web** | `main/` | Django 6.1 UI with server-rendered templates and HTMX (no JavaScript framework) and an installable web app (service worker for the offline page and push alerts). |
 | **relay process** | `main/apps/agent_api/bridge.py` (`manage.py relay`) | Threads for receiving agent messages, scheduling (job outbox, offline sweep, pruning), application health checks, and notifications. Replaces Celery. |
 | **SQLite** | one file, WAL mode | Servers, metrics, jobs, alerts, monitors, users, audit log. |
 | **Redis relay** | Upstash or any Redis 6+ | Two lists per server. Carries messages only; holds no long-term state. |
@@ -202,7 +202,6 @@ main/                      the dashboard (Django project)
   apps/monitors/           application health checks, stats, pages
   apps/alerts/             alert rules, notification channels and delivery, maintenance
   apps/users/              accounts, roles, invitations, password resets, throttling, 2FA, SSO
-  apps/api/                REST API tokens and views, Prometheus export
   apps/audit/              append-only audit log
   apps/core/               shared middleware, template tags, crypto, network guard, system
                            page, watchdog, backups, the web app (manifest, service worker)

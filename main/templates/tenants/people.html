@@ -12,7 +12,7 @@
 
 {% if people %}
 {% if show_devices and totals.total %}
-<section class="statbar" aria-label="Summary">
+<section class="statbar{% if not SEES_ACTIVITY %} is-3{% endif %}" aria-label="Summary">
   <div class="statbar-item">
     <span class="statbar-label">Devices online</span>
     <span class="statbar-value">{{ totals.online }}<span class="statbar-of"> / {{ totals.total }}</span></span>
@@ -26,11 +26,11 @@
     {% with d=totals.last_active %}<span class="statbar-value">{% if d %}{% if d.state == "online" %}Now{% else %}{{ d.last_seen_at|ago }}{% endif %}{% else %}—{% endif %}</span>
     {% if d %}<span class="statbar-sub text-truncate">{{ d.name }}</span>{% endif %}{% endwith %}
   </div>
-  <div class="statbar-item">
+  {% if SEES_ACTIVITY %}<div class="statbar-item">
     <span class="statbar-label">Last location</span>
     {% with d=totals.last_location %}<span class="statbar-value">{% if d %}{{ d.location_at|ago }}{% else %}—{% endif %}</span>
     {% if d %}<a class="statbar-sub text-truncate" href="{% url 'devices:detail' d.pk %}">{{ d.name }}</a>{% endif %}{% endwith %}
-  </div>
+  </div>{% endif %}
 </section>
 {% endif %}
 
@@ -70,7 +70,7 @@
           {% with d=s.last_active %}{% if d %}<span class="prow-strong">{% if d.state == "online" %}Now{% else %}{{ d.last_seen_at|ago }}{% endif %}</span><span class="prow-sub text-truncate">{{ d.name }}</span>{% else %}<span class="prow-muted">—</span>{% endif %}{% endwith %}
         </div>
         <div class="pcell-where{% if not s.last_location %} is-empty{% endif %}">
-          {% with d=s.last_location %}{% if d %}<span class="prow-strong">{{ d.location_at|ago }}</span><a class="prow-sub prow-map" href="{{ d|map_link }}" target="_blank" rel="noopener noreferrer" aria-label="{{ p.name }}'s last location on a map (new tab)">{% icon "map-pin" 12 %} Map</a>{% else %}<span class="prow-muted">—</span>{% endif %}{% endwith %}
+          {% with d=s.last_location %}{% if d and SEES_ACTIVITY %}<span class="prow-strong">{{ d.location_at|ago }}</span><a class="prow-sub prow-map" href="{{ d|map_link }}" target="_blank" rel="noopener noreferrer" aria-label="{{ p.name }}'s last location on a map (new tab)">{% icon "map-pin" 12 %} Map</a>{% else %}<span class="prow-muted">—</span>{% endif %}{% endwith %}
         </div>
         <div class="pcell-battery{% if not s.lowest_battery %} is-empty{% endif %}">
           {% with d=s.lowest_battery %}{% if d %}

@@ -28,10 +28,6 @@
         <span class="acct-glance-icon">{% icon "lock" 17 %}</span>
         <span><span class="acct-glance-label">Password</span><span class="acct-glance-value">Change</span></span>
       </a></li>
-      <li><a class="acct-glance-item" href="#security">
-        <span class="acct-glance-icon">{% icon "key" 17 %}</span>
-        <span><span class="acct-glance-label">API tokens</span><span class="acct-glance-value">{{ api_tokens }} active</span></span>
-      </a></li>
       <li><a class="acct-glance-item" href="#accounts">
         <span class="acct-glance-icon">{% icon "users" 17 %}</span>
         <span><span class="acct-glance-label">Accounts</span><span class="acct-glance-value">{{ memberships|length }}</span></span>
@@ -116,14 +112,6 @@
               <div class="acct-row-sub">{% if has_2fa %}A code from your authenticator app is asked for at each sign-in.{% else %}Ask for a code from your phone at sign-in, so a leaked password isn't enough.{% endif %}</div>
             </div>
             <a class="btn btn-sm {% if has_2fa %}btn-outline-secondary{% else %}btn-primary{% endif %}" href="{% url 'account_2fa' %}">{% if has_2fa %}Manage{% else %}Set up{% endif %}</a>
-          </div>
-          <div class="acct-row">
-            <span class="acct-row-icon">{% icon "key" 18 %}</span>
-            <div class="acct-row-text">
-              <div class="acct-row-title">API tokens {% if api_tokens %}<span class="acct-count">{{ api_tokens }}</span>{% endif %}</div>
-              <div class="acct-row-sub">{% if api_tokens %}{{ api_tokens }} active token{{ api_tokens|pluralize }} for scripts, the REST API and Prometheus.{% else %}None yet. For scripts, the REST API and Prometheus.{% endif %}</div>
-            </div>
-            <a class="btn btn-sm btn-outline-secondary" href="{% url 'api_tokens' %}">Manage</a>
           </div>
         </div>
       </section>

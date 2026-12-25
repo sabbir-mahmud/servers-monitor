@@ -17,8 +17,6 @@ def record(
     user = getattr(request, "user", None) if request is not None else request_or_user
     if user is not None and not getattr(user, "is_authenticated", False):
         user = None
-    if token := getattr(request, "api_token", None):
-        data.setdefault("via", f"API token {token.name} ({token.prefix}…)")
     if account is None:
         account = getattr(request, "account", None)
     account_id = getattr(account, "pk", account)

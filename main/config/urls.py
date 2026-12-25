@@ -6,8 +6,6 @@ from django.http import HttpResponsePermanentRedirect
 from django.urls import include, path, re_path, reverse
 from django.views.generic import RedirectView
 
-from apps.api import ui as api_ui
-from apps.api import views as api_views
 from apps.automations import views as automation_views
 from apps.core import pwa
 from apps.core import views as core_views
@@ -57,13 +55,6 @@ urlpatterns = [
     path("invite/<str:token>/", user_views.AcceptInviteView.as_view(), name="accept_invite"),
     path("signup/", user_views.SignupView.as_view(), name="signup"),
     path("account/", user_views.AccountView.as_view(), name="account"),
-    path("account/tokens/", api_ui.TokenListView.as_view(), name="api_tokens"),
-    path(
-        "account/tokens/<uuid:pk>/revoke/",
-        api_ui.TokenRevokeView.as_view(),
-        name="api_token_revoke",
-    ),
-    path("api/v1/", include("apps.api.urls")),
     # Git push webhooks (public; each request is signed with the automation's secret).
     path("hooks/git/<uuid:pk>/", automation_views.webhook, name="automation_webhook"),
     # Git push webhooks (public; each request is signed with the project's secret).
@@ -97,7 +88,6 @@ urlpatterns = [
         name="device_install_ps1",
     ),
     path("devices/", include("apps.devices.urls")),
-    path("metrics", api_views.metrics, name="metrics"),
     path("manifest.webmanifest", pwa.manifest, name="manifest"),
     path("sw.js", pwa.service_worker, name="service_worker"),
     path("offline/", pwa.offline, name="offline"),

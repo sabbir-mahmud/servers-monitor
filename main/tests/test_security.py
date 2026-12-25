@@ -369,29 +369,6 @@ def test_netguard_refuses_internal_addresses_before_connecting(settings, monkeyp
 # Phase 3–4 surfaces: each one an attack that must fail ---------------------------------
 
 
-def test_api_ignores_the_browser_session(client, admin_user, agent):
-    """A malicious page can make a signed-in browser POST to the dashboard (CSRF). The API
-    is CSRF-exempt, so it must never accept the session cookie as a credential."""
-    agent.heartbeat()
-    client.force_login(admin_user)
-    r = client.post(reverse("api_jobs"), '{"action": "deploy_api", "servers": ["web-01"]}',
-                    content_type="application/json")  # fmt: skip
-    assert r.status_code == 401
-    from apps.operations.models import Job
-
-    assert not Job.objects.exists()
-
-
-def test_api_token_cannot_reach_browser_only_shell(client, admin_user, agent):
-    from apps.api.models import ApiToken, Scope
-
-    agent.heartbeat(report(capabilities={"shell": True, "actions": [], "logs": []}))
-    raw = ApiToken.issue(admin_user, acme(), "leaked", Scope.OPERATE)[1]
-    r = client.post(reverse("api_jobs"), '{"action": "shell", "args": {"command": "id"}, "servers": ["web-01"]}',
-                    content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {raw}")  # fmt: skip
-    assert r.status_code == 403
-
-
 def test_agent_cannot_write_probe_results_for_monitors_it_was_not_given(fake_relay):
     from apps.monitors.models import Monitor, MonitorCheck
 

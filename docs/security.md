@@ -13,7 +13,6 @@ To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 | **The Redis relay** (admin password or provider account) | Read relay traffic, delay or drop messages | Run any command or forge any result: messages are signed with keys Redis never sees |
 | **One monitored server** | Send its own heartbeats and results | Read or affect any other server (its Redis user is confined to its two keys), or flood the dashboard (per-server rate limits, 256 KB message cap) |
 | **A dashboard account** | What its role allows | Anything on a server beyond that server's allowlist |
-| **An API token** | What its owner's role allows, limited to its scope (read, or read + run actions) | Free-form shell (browser-only); anything after it's revoked, expired or its owner is deactivated |
 | **The dashboard machine itself** | Ask every server to run allowlisted actions (and shell, where enabled) | Run anything a server's `agent.toml` doesn't declare |
 | **The GitHub repository** | Publish modified agent code | Get it installed: install and upgrade commands verify checksums from your deployed dashboard |
 
@@ -97,16 +96,22 @@ See [agent.md](agent.md#upgrading-and-re-keying).
   provider's subject, linked once by *verified* email; superusers never sign in through it;
   linked accounts can't fall back to a local password, so removing someone at the provider
   locks them out. See [configuration.md](configuration.md#single-sign-on).
-- **API tokens** are stored as SHA-256 hashes, shown once, can expire and be revoked, and are
-  rate-limited per token (and bad tokens per IP). The API never accepts the session cookie,
-  so it can't be driven by cross-site requests. See [api.md](api.md).
+- **No API:** the dashboard has no REST API and no API tokens. Machines reach it only through
+  the relay, with signed messages.
+- **Private activity:** location, places, screen time, websites, Wi-Fi names and network
+  addresses are shown only to an account's owners, admins and guardians. Operators, viewers
+  and superusers without one of those roles see a device's health. An SOS reaches everyone
+  on the account's Alerts page, without the location for those roles. Notification channels
+  are set up by managers and carry the full message, so choose who is in them. Looking at
+  someone's activity is audited (`activity.view`), once a day per viewer and person.
+- **Guardians** (a second parent) manage people, devices, places and alerts, and hold no
+  server, automation or shell permission in any account type.
 - **Web hardening:** CSRF on every form, a Content Security Policy with nonce-only scripts,
   `X-Frame-Options: DENY`, no open redirects, and HTTPS with HSTS and secure cookies by default
   in production.
 - **Audit log:** every sign-in, account change, server change, credential rotation, job,
   cancellation, monitor change, channel change, maintenance window, schedule, rollout
-  resume/abort, API token and SSO role change. Jobs started through the API record the
-  token. Append-only.
+  resume/abort, and SSO role change. Append-only.
 
 ## Outbound requests (SSRF)
 
@@ -121,7 +126,7 @@ metadata (`169.254.0.0/16`) stays blocked regardless.
 - Notification channel secrets, monitor request headers, TOTP secrets, the Web Push (VAPID)
   private key and pending enrolment credentials are encrypted with Fernet, using a key derived
   from `SECRET_KEY` via HKDF.
-- Agent Redis passwords, invitation tokens, recovery codes and API tokens are stored only as
+- Agent Redis passwords, invitation tokens and recovery codes are stored only as
   SHA-256 hashes.
 - Browser push messages are end-to-end encrypted to the browser (RFC 8291): the push service
   sees only ciphertext.
@@ -147,7 +152,6 @@ Protect `main/.env` and the SQLite file like the credentials they are.
 - [ ] `[shell] enabled = false` unless you really need it
 - [ ] Every Admin has two-factor on (or signs in through SSO with the provider's MFA)
 - [ ] A local superuser kept for break-glass, with a strong password and 2FA
-- [ ] API tokens: read-only where possible, with an expiry
 - [ ] `WATCHDOG_URL` set, and backups (plus Litestream) on
 - [ ] Telegram or webhook notifications configured and tested
 - [ ] Regular backups of the SQLite file **and** `main/.env`

@@ -1,5 +1,5 @@
 """Accounts: the unit of ownership. Every server, monitor, channel, job, schedule, status
-page, alert, API token and audit row belongs to exactly one account, and people only
+page, alert and audit row belongs to exactly one account, and people only
 ever see the accounts they're members of.
 
 - Account    a family, a solo developer or a company

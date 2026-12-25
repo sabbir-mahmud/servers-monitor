@@ -107,12 +107,6 @@ Notification channels are configured in the UI, not here.
 |---|---|---|
 | `WEBPUSH_CONTACT` | *(from `DEFAULT_FROM_EMAIL`)* | The `mailto:` or `https:` contact browser push services see for this dashboard (VAPID). Browser push needs the dashboard on HTTPS (or `localhost`). |
 
-## REST API
-
-| Variable | Default | Description |
-|---|---|---|
-| `API_RATE_LIMIT` | `120` | Requests per minute per API token, for `/api/v1/` and `/metrics`. See [api.md](api.md). |
-
 ## Accounts
 
 | Variable | Default | Description |

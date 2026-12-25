@@ -24,6 +24,10 @@ def site(request):
         "SSO_ENABLED": settings.OIDC_ENABLED,
         "SSO_NAME": settings.OIDC_PROVIDER_NAME,
     }
+    from apps.tenants.permissions import can_see_activity
+
+    # HTMX partials need it too (device rows, alerts).
+    ctx["SEES_ACTIVITY"] = can_see_activity(request)
     user = getattr(request, "user", None)
     # Full page loads only: HTMX partial refreshes never render the sidebar.
     if user is None or not user.is_authenticated or getattr(request, "htmx", False):
@@ -41,7 +45,7 @@ def site(request):
     ctx["MACHINES"] = ctx["MACHINE"] + "s"
     ctx["MEMBERSHIP"] = getattr(request, "membership", None)
     ctx["MEMBERSHIPS"] = getattr(request, "memberships", [])
-    ctx["NAV"] = _nav_counts(user, account) if account is not None else {}
+    ctx["NAV"] = _nav_counts(user, account, ctx["SEES_ACTIVITY"]) if account is not None else {}
     ctx["ALLOW_ACCOUNT_CREATE"] = settings.ALLOW_SIGNUP or user.is_superuser
     return ctx
 
@@ -64,7 +68,7 @@ def _insecure_transport(request, user) -> bool:
         return True
 
 
-def _nav_counts(user, account) -> dict:
+def _nav_counts(user, account, sees_activity: bool) -> dict:
     """Sidebar badges: a few COUNT queries so problems are visible from every page."""
     from apps.alerts.models import Alert
     from apps.fleet.models import Health, Server
@@ -88,7 +92,8 @@ def _nav_counts(user, account) -> dict:
             automation__account=account, status=RunStatus.WAITING
         ).count()
     if user.has_perm("alerts.view_alert"):
-        counts["alerts"] = Alert.objects.filter(account=account, resolved_at__isnull=True).count()
+        alerts = Alert.objects.filter(account=account, resolved_at__isnull=True)
+        counts["alerts"] = alerts.visible(sees_activity).count()
     if user.has_perm("tenants.view_person"):
         counts["people"] = account.people.count()
     if user.has_perm("devices.view_device"):

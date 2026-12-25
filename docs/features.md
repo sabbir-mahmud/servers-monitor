@@ -1,7 +1,12 @@
 # Features
 
-Everything NexGuard does, grouped by area. Each section links to the doc with the
-details.
+What NexGuard does today, how it compares with the alternatives, and what it's missing.
+Last checked against the code and competitors: 25 December 2026.
+
+- **Built:** the area sections below. Each links to the doc with the details.
+- **Who gets what:** [What each account kind gets](#what-each-account-kind-gets).
+- **Missing:** [Competitor comparison](#competitor-comparison) and
+  [Missing features](#missing-features), each tagged Parent, Developer or Company.
 
 - [Accounts and people](#accounts-and-people)
 - [Servers](#servers)
@@ -10,12 +15,16 @@ details.
 - [Alerts and notifications](#alerts-and-notifications)
 - [Computers (Windows, Mac, Linux)](#computers-windows-mac-linux)
 - [Phones (Android, iPhone)](#phones-android-iphone)
+- [Places](#places)
 - [How each kind of machine connects](#how-each-kind-of-machine-connects)
-- [API and integrations](#api-and-integrations)
+- [Web app](#web-app)
 - [Running the dashboard](#running-the-dashboard)
 - [Security](#security)
 - [What each account kind gets](#what-each-account-kind-gets)
-- [Suggested features](#suggested-features)
+- [Competitor comparison](#competitor-comparison)
+- [Missing features](#missing-features)
+- [Deliberately left out](#deliberately-left-out)
+- [Sources](#sources)
 
 ## Accounts and people
 
@@ -23,7 +32,7 @@ details.
   servers, devices, alerts, jobs, tokens or audit log.
 - **Three account kinds:**
   - **Parent:** children's phones, tablets and computers.
-  - **Solo developer:** your own servers, websites, devices and API, just you.
+  - **Solo developer:** your own servers, websites and devices, just you.
   - **Company:** everything a solo developer gets, plus a team and staff devices.
 - **Roles per account:** owner, admin, guardian (a second parent), operator and viewer.
   One login can belong to several accounts with a different role in each, switched from
@@ -70,14 +79,24 @@ See [agent.md](agent.md).
 
 - **Run allowlisted actions** on one server or many, and watch the output stream in.
 - **Rolling deploys:** batches with health gates between them.
-- **Scheduled jobs** on a cron schedule.
+- **Automations:** one record for anything you run on servers.
+  - **What:** an action or server task, a saved Bash, sh or Python script, or a git deploy.
+  - **Starts:** by hand, on a cron schedule or on a git push, each optionally after an
+    Admin's approval.
+  - **Templates:** 17 ready-made ones, such as package upgrades, database backups,
+    certificate renewal and deploy steps for common stacks.
+- **Git deploys:** signed webhooks from GitHub, GitLab, Gitea/Forgejo and Bitbucket. Each
+  server opts in per app, and an earlier commit can be redeployed to roll back.
+- **Server tasks:** check for updates, upgrade packages, clean up and reboot, opted in per
+  server.
 - **Service control:** restart services; tail or **follow logs live** (files and systemd
   journals).
 - **Optional shell:** audited.
 - **SSH terminal in the browser** (Owner and Admin): type the user, IP and port, sign in
   with a password or private key, and get a full interactive terminal (`top`, `vim`,
   `sudo`). The dashboard is the SSH client, so the server's SSH port must be reachable from
-  the dashboard. Passwords and keys are used once and never saved; host keys are saved on
+  the dashboard. Passwords and keys are used once unless you
+  save the login, which is stored encrypted and private to you; host keys are saved on
   first connection and must match afterwards; opening and closing are audited; idle
   sessions close.
 - **Safe delivery:**
@@ -172,11 +191,19 @@ See [devices.md](devices.md).
     the pair page shows a QR code for the phone's camera;
   - **iPhone:** the pair page links to TestFlight or the App Store (`IOS_APP_URL`).
 - **Pairing:**
-  - scan the pair page's QR code from the app, or type the address and code;
-  - the app shows exactly what the account will see, and pairs only on **Allow**;
-  - then it asks once for location; without it, everything else is still shared.
+  - type the pair page's 6-digit code in the app;
+  - the app shows who will see the phone and what they can turn on, then asks for each
+    permission with its reason, and only then pairs;
+  - saying no to a permission still pairs; the device page shows what's missing.
 - **Reports:** battery and charging, free and total storage, network type, model, system
   version, and location if allowed.
+- **Android controls** (app 1.2, for a child's or staff member's phone, or your own in a
+  solo account):
+  - screen time by app, and websites visited (the site only);
+  - adult-site blocking, SafeSearch, and your own block and allow lists;
+  - **Beep:** rings for 30 seconds, even on silent;
+  - **removal protection**, with an alert when any protection is turned off.
+- **iPhone:** location, battery and SOS only.
 - **SOS button:** press and hold; everyone on the account gets a critical alert with a map
   link to where the phone is, repeated until someone acknowledges it. **I'm OK** closes it.
 - **Tamper alerts:** turning location off after sharing it, and unpairing on the phone
@@ -219,14 +246,10 @@ No machine needs a route to the dashboard: both sides dial out to Redis, and the
 has no device API. Computers only fetch the install script and agent from it. See
 [architecture.md](architecture.md#the-relay-protocol).
 
-## API and integrations
+## Web app
 
-- **REST API** (`/api/v1/`), with token authentication and per-account tokens: servers,
-  monitors, alerts, and running actions.
-- **Prometheus `/metrics`.**
-- **Installable web app** with an offline page and browser push.
-
-See [api.md](api.md).
+- **Installable**, with an offline page and browser push.
+- **No REST API**, on purpose: machines talk to the dashboard only through the relay.
 
 ## Running the dashboard
 
@@ -250,7 +273,7 @@ See [deployment.md](deployment.md).
 - **Signed messages:** commands and check-ins are signed (HMAC-SHA256) with per-machine
   keys that Redis never sees. Someone holding the Redis password can't run a command or
   forge a result.
-- **Least privilege in Redis:** each server and each phone has its own Redis user,
+- **Least privilege in Redis:** each server, computer and phone has its own Redis user,
   limited to its own keys and a few commands.
 - **Verified installs:** checksums for the server agent, the device agent and installer
   scripts.
@@ -264,114 +287,244 @@ See [security.md](security.md).
 
 ## What each account kind gets
 
-| | Parent | Solo developer | Company |
+"Developer" is the **Solo developer** account kind (`solo`) and "Parent" is `family` in the
+code. The source of truth is `FEATURES_BY_KIND` in `main/apps/tenants/roles.py`.
+
+| | Parent | Developer | Company |
 |---|:-:|:-:|:-:|
 | People | ✓ | | ✓ |
 | Computers and phones | ✓ | ✓ (your own) | ✓ |
-| Screen time, websites, blocking | ✓ (children) | ✓ (your own computer) | ✓ (staff) |
-| Servers, operations, deploys | | ✓ | ✓ |
-| Application monitors | | ✓ | ✓ |
-| REST API | | ✓ | ✓ |
-| Alerts and notifications | ✓ | ✓ | ✓ |
-| Maintenance windows | | | ✓ |
-| Team with roles | ✓ (guardians, viewers) | | ✓ |
+| Screen time, websites, blocking | ✓ (children) | ✓ (your own) | ✓ (staff) |
+| Places (in the sidebar) | ✓ | | ✓ |
+| Servers, automations, deploys, terminal | | ✓ | ✓ |
+| Application monitors, status pages | | ✓ | ✓ |
+| Alerts, notifications, weekly report | ✓ | ✓ | ✓ |
+| Maintenance windows and Mute | | | ✓ |
+| Members with roles | ✓ (guardian, viewer) | | ✓ (admin, operator, viewer) |
 | Audit log | ✓ | ✓ | ✓ |
 
-## Suggested features
+### Who sees private activity
 
-From comparing NexGuard with the tools people use for each of its jobs (November 2026).
-These are ideas, not commitments; each names the competitor that has it.
+Location, places, screen time and websites are for an account's **Owner, Admin and
+Guardian** only. Operators, Viewers and superusers without one of those roles see a device's
+health, and each look at someone's activity is audited. See
+[security.md](security.md#accounts-and-the-web-ui).
 
-### Competitors
+### Still to fix in the split
 
-| Area | Competitors | What they do that NexGuard doesn't (yet) |
+1. **Developers can't mute.** The `maintenance` feature is company-only. → [D1](#developer)
+2. **Staff can't see their own data.** `Person.user` exists for this, but no page uses it.
+   → [C1](#company)
+
+## Competitor comparison
+
+✓ built · ◐ partly · ✗ missing · – not that product's job · ? not confirmed. A competitor's
+✓ means its own site or docs say so ([Sources](#sources)); nothing was tested hands-on.
+
+### Parent: family safety
+
+| Feature | NexGuard | Qustodio | Google Family Link |
+|---|:-:|:-:|:-:|
+| Location, arrival and departure alerts | ✓ | ✓ | ✓ |
+| "Hasn't arrived by 08:30" alert | ✓ | ? | ? |
+| Screen time by app | ◐ not iPhone; Linux total only | ✓ | ✓ |
+| **Daily time limit** | ✗ | ✓ | ✓ |
+| **Per-app limit or block** | ✗ | ✓ | ✓ |
+| **Bedtime and school schedules** | ✗ | ✓ | ✓ |
+| **Pause internet or lock now** | ✗ | ✓ | ✓ |
+| Adult-site blocking, SafeSearch, own lists | ✓ not iPhone | ✓ | ✓ |
+| **Filtering by category** | ✗ adult only | ✓ | ? |
+| **New app alert or approval** | ✗ | ✓ alert | ✓ approval |
+| YouTube, call or message monitoring | ✗ [on purpose](#deliberately-left-out) | ✓ | ? |
+| SOS button | ✓ Android and iPhone | ◐ Android only | ? |
+| Ring the phone | ◐ Android only | ? | ✓ |
+| Windows, Mac and Linux computers | ✓ | ◐ no Linux | ? |
+| Self-hosted, your data stays yours | ✓ | ✗ | ✗ |
+
+**Life360** adds what neither does: crash detection, driving reports and roadside help.
+
+**Verdict:** NexGuard *observes* well but can't *enforce* anything except websites. Limits,
+schedules and pause are the core of this market, and we have none of them.
+
+### Developer: monitoring and deploys
+
+| Feature | NexGuard | Uptime Kuma | Beszel | Dokploy | Better Stack |
+|---|:-:|:-:|:-:|:-:|:-:|
+| HTTP, TCP, ping and DNS checks | ✓ | ✓ | ✓ | – | ✓ |
+| Cron heartbeats | ✓ | ✓ | ? | – | ? |
+| Checks from several places with a quorum | ✓ | ? | ? | – | ? |
+| **JSON query, WebSocket checks** | ✗ | ✓ | ? | – | ? |
+| Server metrics, containers, GPU, temperature | ✓ | – | ✓ | ◐ containers | ? |
+| **Disk health (S.M.A.R.T.), disk I/O** | ✗ | – | ✓ | – | ? |
+| Disk-full forecast | ✓ | – | ? | – | ? |
+| Public status pages | ✓ | ✓ | – | – | ✓ |
+| **Status page on your own domain** | ✗ | ✓ | – | – | ? |
+| Notification services | ◐ 11 | ✓ 90+ | ✓ many | ◐ | ✓ |
+| Deploy on git push | ✓ | – | – | ✓ | – |
+| Roll back a deploy | ✓ | – | – | ✓ | – |
+| **Preview deploy per pull request** | ✗ | – | – | ✓ | – |
+| **One-click apps and databases** | ✗ | – | – | ✓ 700+ | – |
+| **Kept, searchable logs** | ✗ live only | – | – | ◐ live | ✓ |
+| **On-call and escalation** | ✗ | – | – | – | ✓ |
+| **MCP server for AI assistants** | ✗ | ? | ? | ✓ | ✓ |
+| No inbound ports on servers | ✓ | – | ? | ? | – |
+
+**Coolify** sits next to Dokploy: git deploys, managed databases with backups, and preview
+deployments.
+
+**Verdict:** the strongest of the three roles. One tool covers what usually takes Uptime
+Kuma, Beszel and a deploy tool. The gaps are depth: logs, more check types and previews.
+
+### Company: staff devices and teams
+
+| Feature | NexGuard | Tactical RMM | NinjaOne |
+|---|:-:|:-:|:-:|
+| Computer health and offline alerts | ✓ | ✓ | ✓ |
+| Windows, Mac and Linux agents | ✓ | ◐ Mac, Linux for sponsors | ✓ |
+| Phones | ◐ | ? | ✓ full MDM |
+| **Hardware and software inventory** | ✗ | ✓ | ✓ |
+| **Patch staff computers** | ✗ servers only | ✓ Windows | ✓ all, plus apps |
+| **Scripts and tasks on staff computers** | ✗ servers only | ✓ | ✓ |
+| **Lock or wipe a lost device** | ✗ | ? | ✓ wipe |
+| **Policies for groups of devices** | ✗ one by one | ? | ✓ |
+| Remote desktop | ✗ [on purpose](#deliberately-left-out) | ✓ | ✓ |
+| Ticketing | ✗ | ? | ✓ |
+| Single sign-on | ✓ | ◐ sponsors | ? |
+| Servers, uptime and deploys in the same tool | ✓ | ◐ servers | ◐ servers |
+
+Employee-monitoring tools (**Hubstaff**, **ActivTrak**, **Teramind**) add time tracking,
+productivity analytics and screenshots.
+
+**Verdict:** servers are ready for a company; staff devices aren't. Today they work like a
+child's laptop with a different label. Fleet basics (inventory, policies, patches) come first.
+
+### Where NexGuard is ahead
+
+- **One tool for servers, uptime, deploys and people's devices.** None of the products above
+  covers all four.
+- **No inbound ports:** every machine dials out to a relay.
+- **The server decides** what the dashboard may do, through its own allowlist.
+- **Consent on the device** before anything is shared, and only site names, never pages.
+- **Self-hosted**, so a family's location history isn't in someone else's cloud.
+
+## Missing features
+
+The [v4 plan](planning/plan-v4-roles-and-broker.md) puts these into phases.
+IDs are stable, so other documents can refer to them. **Priority:** P0 fix first, P1
+expected by this market, P2 strong addition, P3 later. **Size:** S small, M medium, L large.
+
+### All roles
+
+| ID | Feature | Priority | Size | Notes |
+|---|---|:-:|:-:|---|
+| X1 | Separate permission for personal data (location, screen time, websites) | ✓ | S | **Built** (December 2026) |
+| X2 | Audit who opened someone's personal data | ✓ | S | **Built** (December 2026) |
+| X3 | Google Play readiness | P0 | M | See [below](#google-play-readiness). Blocks a store listing, not today's direct download |
+| X4 | Push to phones (FCM, APNs) | P1 | M | No push library in the app today. Speeds up lock and locate, and replaces the 30-second beep check |
+| X5 | "Locate now", and ring for iPhone | P1 | M | Needs X4 |
+| X6 | Export and delete everything about one person | P1 | M | Privacy requests; retention is one setting per install today |
+| X7 | PostgreSQL option | P2 | M | SQLite only today; needed before hosting many accounts |
+| X8 | More languages | P2 | M | All text is English; matters most to parents |
+| X9 | Plans, limits and billing | P3 | L | Only if NexGuard is offered as a hosted service |
+
+### Parent
+
+| ID | Feature | Priority | Size | Notes |
+|---|---|:-:|:-:|---|
+| P1 | Daily screen-time limit | P1 | L | Warn, then lock. Computers first: usage is already measured there |
+| P2 | Bedtime and school-time schedules | P1 | M | Shares its enforcement with P1 |
+| P3 | Pause now | P1 | M | One button for dinner time. Better with X4 |
+| P4 | Block or limit one app | P1 | L | By app name on computers; Android needs an approach Play accepts |
+| P5 | "Ask for more time" | P2 | M | The child asks, the parent taps yes or no. Needs P1 |
+| P6 | Filter by category: gambling, social, games, dating | P1 | M | Blocklists and the DNS filter exist; needs sources and switches |
+| P7 | New app installed alert | P2 | S | Android and computers |
+| P8 | iPhone screen time and blocking | P1 | L | Needs Apple's Family Controls entitlement. **Apply now:** developers report waits from days to over a month |
+| P9 | One set of rules per child, on all their devices | P1 | M | Controls are set device by device today |
+| P10 | Parent view in the phone app | P2 | L | The app is only for the monitored phone; parents use the website |
+| P11 | Driving and crash alerts | P3 | L | Life360's ground; don't chase it early |
+
+### Developer
+
+| ID | Feature | Priority | Size | Notes |
+|---|---|:-:|:-:|---|
+| D1 | Mute and maintenance windows for solo accounts | P0 | S | Already built; turn on `maintenance` for `solo` |
+| D2 | Log search and pattern alerts | P1 | L | Keep chosen logs for a set time. Needs storage limits |
+| D3 | JSON query and WebSocket checks | P1 | S | Fits the existing monitor kinds |
+| D4 | Disk health (S.M.A.R.T.), disk I/O and swap | P1 | M | Agent change |
+| D5 | API to create monitors, servers and automations | – | M | **Dropped:** the REST API was removed; everything goes through the broker |
+| D6 | MCP server | – | M | **Dropped** with D5 |
+| D7 | Off-site backups for your databases (S3) | P2 | M | The backup templates only write to a local folder |
+| D8 | Preview deploy per pull request | P2 | L | Needs routing and HTTPS per preview |
+| D9 | Status page: own domain, subscribers | P2 | M | |
+| D10 | Anomaly alerts | P2 | M | "CPU is twice its usual for this hour", from stored history |
+| D11 | One-click apps and databases | P3 | L | Dokploy and Coolify's ground |
+
+### Company
+
+Company accounts also get every Developer feature above.
+
+| ID | Feature | Priority | Size | Notes |
+|---|---|:-:|:-:|---|
+| C1 | Staff self-view: "what my company sees" | P0 | M | Link a login to `Person.user`, limited to their own devices |
+| C2 | Device policies by group | P1 | M | What's collected, applied to a team instead of one device at a time |
+| C3 | Work hours only | P1 | M | No location or activity outside set hours. Part of C2 |
+| C4 | Company-owned or personal device | P1 | S | Personal devices default to health only |
+| C5 | Hardware and software inventory | P1 | M | The base for C6 |
+| C6 | Patch status, then patching, for staff computers | P1 | L | Report pending updates first |
+| C7 | Security posture: disk encryption, firewall, antivirus | P1 | M | Read-only and quick to show value |
+| C8 | Allowlisted actions on staff computers | P2 | L | Same model as servers: the computer declares what's allowed |
+| C9 | On-call rotation and escalation | P1 | M | Reminders until acknowledged already exist |
+| C10 | Roles limited to some servers or teams | P2 | L | Every role covers the whole account today |
+| C11 | Lock or wipe a lost device | P2 | L | Phones need proper device management (Android Enterprise, Apple MDM) |
+| C12 | User provisioning (SCIM), audit log export | P3 | M | Asked for by larger companies |
+
+### Google Play readiness
+
+The Android app is downloaded from your dashboard today. Three things look incompatible with
+Google Play's monitoring rules; this is our reading, so confirm it with Google before a
+release.
+
+| Google's rule | NexGuard today | To do |
 |---|---|---|
-| Uptime and server monitoring | Uptime Kuma, Beszel, Better Stack, Netdata | On-call rotations, log search |
-| Parental control | Qustodio, Google Family Link, Bark, Apple Screen Time | Screen-time limits and schedules, web filtering by category, phone app usage |
-| Family location | Life360, Find My, Family Link | "Locate now" and ring |
-| Remote management (RMM) | Tactical RMM, NinjaOne, MeshCentral | Scripts on computers, software and patch inventory, remote desktop |
+| Monitoring apps must declare `isMonitoringTool` in the manifest | Not declared | Add it. Parent and Company use different values, so they may need separate builds |
+| Apps must not prevent themselves from being uninstalled, including through device admin | Removal protection does this | Take it out of a Play build; keep the alert when protection is turned off |
+| Only children and employees may be tracked, not a spouse or other adult, even with consent | A family can add "Spouse or partner" and "Other family", and their phones share location | Remove location for them in a Play build |
 
-Where NexGuard is already ahead:
-- **No inbound ports:** servers and phones reach it through Redis.
-- **The server decides:** each server's own allowlist limits what the dashboard can do.
-- **One self-hosted dashboard** for servers, uptime and family or staff devices, where
-  others need two or three tools (Uptime Kuma *and* Beszel; Qustodio *and* Life360).
-- **Consent before anything is shared.**
+### Order of work
 
-### Quick wins (done)
+See the [v4 plan](planning/plan-v4-roles-and-broker.md): eight phases, starting with safe
+roles and one broker protocol.
 
-All six are built (November 2026) and described in the sections above.
+## Deliberately left out
 
-1. **Device alerts.** Alerts for "phone hasn't reported for N hours", "battery low and not
-   charging", and "computer offline". Today these show on the device page but never notify
-   anyone. Every family-location app has them. It plugs into the existing alert rules and
-   channels.
-2. **Place alerts (geofences).** Name places (Home, School) on the map and get "Sara
-   arrived at School" or "left Home", plus "didn't arrive by 8:30". Life360 and Family Link
-   have them; Life360 also counts no-show alerts. It works from the check-in locations
-   already stored.
-3. **SOS button in the phone app.** One press pushes an `sos` message with the current
-   location through the relay; the dashboard turns it into a critical alert on every
-   channel. Life360's SOS is the model. It's one more message type on the phone's
-   existing Redis list.
-4. **Public status pages, again.** NexGuard had them (static pages published to GitHub or
-   Cloudflare Pages) and removed them in 3.0. They're still a headline feature of Uptime
-   Kuma and Better Stack. A simpler return: the dashboard serves a read-only page per
-   account at its own URL (chosen monitors' uptime, incidents, maintenance), with nothing
-   to publish. The uptime rollups are still kept.
-5. **Weekly activity report.** An email or notification each Sunday: screen time per child,
-   top sites, places visited, devices that went quiet, and server uptime. Qustodio's
-   reports are its most-cited feature. It reuses stored data and the existing channels.
-6. **Tamper alerts.** Alert when a computer's agent is uninstalled, its blocking was removed
-   (the hosts file changed), or a phone was unpaired on the device. Qustodio and Bark both
-   alert on tampering. The agent already notices when it puts blocking back.
+- **Reading messages, social media posts or photos.** The most invasive kind of monitoring,
+  and it goes against telling the person exactly what's shared.
+- **Keystroke logging and screenshots of staff.** The same reason, and restricted by law in
+  many places.
+- **Built-in remote desktop.** A large, security-sensitive product of its own. Link to
+  MeshCentral or RustDesk instead.
 
-### Medium
+## Sources
 
-7. **Screen-time limits and schedules on computers.** A daily limit (2 h on school days)
-   and quiet hours (no use after 21:00). The agent warns at 5 minutes left, then locks the
-   screen or signs the person out. This is Qustodio's and Family Link's core feature.
-   Screen time is already measured per minute; this adds enforcement in the agent.
-8. **Web filtering by category.** Switches for gambling, social media, games, video and
-   dating, next to the adult-site list. Qustodio filters dozens of categories. It needs
-   more blocklist sources, and the hosts-file mechanism already exists.
-9. **Computers through Redis.** Move the computer agent's check-ins to the relay (a second
-   list per computer for settings coming back), so laptops report from anywhere like
-   phones. The Go agent can speak Redis directly; the blocklist stays an HTTP download.
-10. **On-call rotations and escalation.** Who gets paged this week, and who's next if
-    nobody acknowledges within 15 minutes. Better Stack and PagerDuty do this. Today's
-    "remind until acknowledged" is the first half.
-11. **Anomaly alerts.** "CPU is twice its usual for this hour", from the stored history,
-    like Netdata's anomaly detection. Disk forecasts already work this way.
+Read in December 2026. Mostly the vendors' own pages, so treat their claims as marketing.
 
-### Larger
-
-12. **Phone screen time and app usage.**
-    - **Android:** usage stats, which need a native module (EAS build, not Expo Go) and a
-      special access setting the person turns on.
-    - **iPhone:** Apple's Screen Time API, which needs Apple's *Family Controls*
-      entitlement.
-    - Family Link and Apple Screen Time own this. It's the biggest gap for parents, and
-      the most platform work.
-13. **"Locate now" and "ring" for phones.** The dashboard asks a phone to report its
-    position right away, or play a loud sound to find it. It needs a channel from the
-    dashboard to the phone: push notifications (Expo Notifications, FCM and APNs). Family
-    Link and Find My have both.
-14. **Inventory and patches for staff computers** (company accounts). Installed apps,
-    pending system updates, disk encryption and antivirus status, as NinjaOne and Tactical
-    RMM show. The agent would read these locally and report them with check-ins.
-15. **Allowlisted actions on computers** (company accounts). The same model as servers:
-    the computer declares what's allowed, and the dashboard runs it (clear a print queue,
-    restart a service, run an update). This is Tactical RMM's core feature.
-16. **Log search for servers.** Keep chosen log files, search them, and alert on a
-    pattern, as Better Stack does. Today logs can only be followed live.
-
-### Deliberately left out
-
-- **Reading messages, social media posts or photos** (Bark's approach). It's the most
-  invasive kind of monitoring, needs access NexGuard shouldn't hold, and goes against
-  telling the person exactly what's shared.
-- **Keystroke logging and screenshots of staff** (some employee-monitoring tools). The
-  same reason, and it's illegal in many places without strict conditions.
-- **Built-in remote desktop.** Link out to MeshCentral or RustDesk instead: it's a large,
-  security-sensitive product of its own.
+- **Parent:** [Qustodio plans](https://www.qustodio.com/en/premium/),
+  [Google Family Link](https://families.google/familylink/),
+  [Life360 driving safety](https://www.life360.com/press/life360-introduces-driving-safety-features-delivering-peace-of-mind-when-families-are-on-the-road)
+  and [roadside plans](https://www.life360.com/roadside-assistance-plans). Life360's plans
+  page and Bark's site refused automated reading, so Bark isn't compared.
+- **Developer:** [Uptime Kuma](https://github.com/louislam/uptime-kuma),
+  [Beszel](https://beszel.dev/guide/what-is-beszel), [Dokploy](https://dokploy.com/),
+  [Coolify](https://coolify.io/docs/get-started/introduction) and
+  [its Dokploy comparison](https://coolify.io/compare/coolify-vs-dokploy),
+  [Better Stack](https://betterstack.com/better-uptime/incident-management) and
+  [its MCP server](https://betterstack.com/docs/getting-started/integrations/mcp.md).
+- **Company:** [Tactical RMM](https://docs.tacticalrmm.com/),
+  [NinjaOne endpoint management](https://www.ninjaone.com/endpoint-management/) and
+  [MDM](https://www.ninjaone.com/mdm/mdm-endpoint/),
+  [Hubstaff and Teramind](https://www.teramind.co/blog/hubstaff-vs-teramind/),
+  [ActivTrak and Hubstaff](https://hubstaff.com/hubstaff-vs-activtrak).
+- **Store rules:** [Google Play malware policy](https://support.google.com/googleplay/android-developer/answer/9888380)
+  (stalkerware section), [`isMonitoringTool`](https://support.google.com/googleplay/android-developer/answer/12955211),
+  [Apple Family Controls](https://developer.apple.com/documentation/xcode/configuring-family-controls)
+  and [developers' reports on approval time](https://developer.apple.com/forums/thread/809190).

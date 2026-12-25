@@ -168,7 +168,7 @@ monitors with secret request headers can only be checked from the dashboard.
 
 ## Scheduled and rolling jobs
 
-**Rolling jobs.** On **Run on servers** (or the API), tick **Roll out in batches**: servers
+**Rolling jobs.** On **Run on servers**, tick **Roll out in batches**: servers
 are updated a batch at a time, in name order. After each batch the dashboard waits the pause
 you set, then for the health-gate monitors you chose to pass a check made *after* the batch,
 and only then starts the next one. If a server fails (or a gate isn't up within 10 minutes)

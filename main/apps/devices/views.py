@@ -12,8 +12,9 @@ from django.views.generic import CreateView, DeleteView, DetailView, ListView, U
 from apps.agent_api.relay import rest_url as relay_rest_url
 from apps.audit.services import record
 from apps.core import crypto
-from apps.core.mixins import StaffViewMixin
+from apps.core.mixins import ActivityViewMixin, StaffViewMixin
 from apps.tenants.models import Person
+from apps.tenants.permissions import can_see_activity
 from apps.tenants.scoping import AccountScopedMixin, scoped
 
 from . import activity, connect, maps, services
@@ -157,8 +158,16 @@ class DeviceDetailView(StaffViewMixin, AccountScopedMixin, DetailView):
             return [f"{self.template_name}#charts"]
         return [self.template_name]
 
+    def get(self, request, *args, **kwargs):
+        response = super().get(request, *args, **kwargs)
+        device = self.object
+        if not request.htmx and (device.has_location or device.controls_allowed):
+            activity.record_viewed(request, device.person or device)
+        return response
+
     def get_context_data(self, **kwargs):
         device = self.object
+        sees = can_see_activity(self.request)
         range_key = self.request.GET.get("range", services.DEFAULT_CHART_RANGE)
         if range_key not in services.CHART_RANGES:
             range_key = services.DEFAULT_CHART_RANGE
@@ -167,13 +176,13 @@ class DeviceDetailView(StaffViewMixin, AccountScopedMixin, DetailView):
             range_key=range_key,
             ranges=list(services.CHART_RANGES),
             DEVICE_METRICS_DAYS=settings.DEVICE_METRICS_DAYS,
-            locations=device.locations.all()[:40],
-            map=maps.for_device(device),
+            locations=device.locations.all()[:40] if sees else [],
+            map=maps.for_device(device) if sees else None,
             back_url=_back_to(device),
             now_ymd=timezone.localdate().strftime("%Y%m%d"),
             DEVICE_LOCATION_DAYS=settings.DEVICE_LOCATION_DAYS,
             controls=activity.controls_for(device),
-            activity=self._activity(device),
+            activity=self._activity(device) if sees else None,
             DEVICE_ACTIVITY_DAYS=settings.DEVICE_ACTIVITY_DAYS,
             **kwargs,
         )
@@ -344,7 +353,7 @@ class DeviceDeleteView(StaffViewMixin, AccountScopedMixin, DeleteView):
 # --------------------------------------------------------------------------- places
 
 
-class PlaceListView(StaffViewMixin, AccountScopedMixin, ListView):
+class PlaceListView(ActivityViewMixin, AccountScopedMixin, ListView):
     permission_required = "devices.view_device"
     model = Place
     template_name = "devices/places.html"
@@ -361,6 +370,8 @@ class PlaceListView(StaffViewMixin, AccountScopedMixin, ListView):
         for place in ctx["object_list"]:
             place.here = inside.get(place.pk, [])
             place.map = maps.static_map(place.latitude, place.longitude, place.radius_m)
+        if inside:
+            activity.record_viewed(self.request, "Everyone (Places)")
         return ctx
 
 
