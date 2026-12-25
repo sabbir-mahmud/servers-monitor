@@ -131,7 +131,8 @@ def test_open_alert_helper_is_idempotent(phone):
     assert device_rules.resolve_alert(device, AlertKind.SOS)
 
 
-def test_channel_form_requires_some_kind(client, phone, family):
+def test_channel_form_requires_some_kind(client, admin_user):
+    client.force_login(admin_user)  # a company: a family has only devices to hear about
     resp = client.post(reverse("alerts:channel_create") + "?kind=telegram", {
         "kind": "telegram", "name": "x", "telegram_token": "123:abc", "telegram_chat_id": "1",
         "min_severity": "warning", "repeat_minutes": 0, "is_enabled": "on",

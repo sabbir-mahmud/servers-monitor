@@ -9,11 +9,13 @@ ever see the accounts they're members of.
 """
 
 import uuid
+from datetime import date
 
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
+from django.utils import timezone
 from django.utils.text import slugify
 
 from .roles import Kind, Role, has_feature, permissions_for, roles_for
@@ -114,13 +116,26 @@ class Membership(models.Model):
 
 class PersonKind(models.TextChoices):
     CHILD = "child", "Child"
-    PARTNER = "partner", "Spouse or partner"
+    WIFE = "wife", "Wife"
+    HUSBAND = "husband", "Husband"
+    MOTHER = "mother", "Mother"
+    FATHER = "father", "Father"
+    PARTNER = "partner", "Partner"
     RELATIVE = "relative", "Other family"
     STAFF = "staff", "Staff member"
 
 
 # Who a family account can add; a company only adds staff.
-FAMILY_KINDS = (PersonKind.CHILD, PersonKind.PARTNER, PersonKind.RELATIVE)
+FAMILY_KINDS = tuple(k for k in PersonKind if k != PersonKind.STAFF)
+
+MAX_AGE = 120
+
+
+def years_before(day: date, years: int) -> date:
+    try:
+        return day.replace(year=day.year - years)
+    except ValueError:  # 29 February
+        return day.replace(year=day.year - years, day=28)
 
 
 class Person(models.Model):
@@ -131,6 +146,9 @@ class Person(models.Model):
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="people")
     kind = models.CharField(max_length=10, choices=PersonKind.choices)
     name = models.CharField(max_length=100)
+    # Parents type an age, not a birthday. Kept as the day they'd have turned it (the day it
+    # was typed, that many years back), so it goes up by itself. Empty for staff.
+    born_about = models.DateField(null=True, blank=True, editable=False)
     email = models.EmailField(blank=True, help_text="Optional. Staff: their work address.")
     notes = models.CharField(max_length=200, blank=True)
     # A staff member who also signs in (to see their own devices). Never required.
@@ -149,13 +167,35 @@ class Person(models.Model):
                 violation_error_message="Someone in this account already has that name.",
             ),
             models.CheckConstraint(
-                condition=Q(kind__in=["child", "partner", "relative", "staff"]),
+                condition=Q(
+                    kind__in=[
+                        "child",
+                        "wife",
+                        "husband",
+                        "mother",
+                        "father",
+                        "partner",
+                        "relative",
+                        "staff",
+                    ]
+                ),  # fmt: skip
                 name="person_kind_valid",
             ),
         ]
 
     def __str__(self):
         return self.name
+
+    @property
+    def age(self) -> int | None:
+        if self.born_about is None:
+            return None
+        today, born = timezone.localdate(), self.born_about
+        return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+
+    @age.setter
+    def age(self, years: int | None) -> None:
+        self.born_about = None if years is None else years_before(timezone.localdate(), years)
 
     @property
     def initials(self) -> str:

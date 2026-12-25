@@ -5,18 +5,23 @@ from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.functional import cached_property
 from django.views import View
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
 from apps.audit.services import record
 from apps.core.mixins import HtmxTemplateMixin, StaffViewMixin
 from apps.core.utils import safe_next
+from apps.tenants.models import Person
 from apps.tenants.permissions import can_see_activity
+from apps.tenants.roles import Kind
 from apps.tenants.scoping import AccountScopedMixin, get_scoped_or_404, scoped
 
 from . import delivery, maintenance
 from .forms import ChannelForm, MaintenanceForm
 from .models import Alert, AlertKind, Channel, ChannelKind, Delivery, MaintenanceWindow
+
+SHARED = "shared"  # ?person=shared: devices that belong to nobody in particular
 
 
 class AlertListView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, ListView):
@@ -27,6 +32,22 @@ class AlertListView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, ListV
 
     model = Alert
 
+    @cached_property
+    def family(self) -> list[Person]:
+        """Whose alerts a parent can pick from (other accounts don't get this filter)."""
+        if self.request.account.kind != Kind.FAMILY:
+            return []
+        if not self.request.user.has_perm("tenants.view_person"):
+            return []
+        return list(scoped(self.request, Person))
+
+    @cached_property
+    def person_filter(self) -> str:
+        """A family member's id, SHARED, or "" for everyone (also for an unknown id)."""
+        wanted = self.request.GET.get("person", "")
+        known = {SHARED, *(str(p.pk) for p in self.family)} if self.family else set()
+        return wanted if wanted in known else ""
+
     def get_queryset(self):
         sees_activity = can_see_activity(self.request)
         qs = super().get_queryset().visible(sees_activity)
@@ -36,6 +57,10 @@ class AlertListView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, ListV
             qs = qs.filter(resolved_at__isnull=True)
         elif state == "resolved":
             qs = qs.filter(resolved_at__isnull=False)
+        if person := self.person_filter:
+            qs = qs.filter(
+                device__isnull=False, device__person_id=None if person == SHARED else person
+            )
         if q := self.request.GET.get("q", "").strip():
             in_message = Q(message__icontains=q)
             if not sees_activity:  # searching must not reveal the location either
@@ -46,6 +71,7 @@ class AlertListView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, ListV
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["state"] = self.request.GET.get("state", "open")
+        ctx["family"], ctx["person"] = self.family, self.person_filter
         cov = maintenance.coverage(account=self.request.account)
         for alert in ctx["object_list"]:
             alert.muted = alert.is_open and cov.covers_alert(alert)

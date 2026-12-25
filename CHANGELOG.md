@@ -30,6 +30,12 @@ names); upgrading gets the relay backlog fixes below.
 
 ### Added
 
+- **Parent accounts, made for families.** Family members are a child, wife, husband, mother,
+  father, partner or other relative, each with an **age** (required; it goes up by itself).
+  "Spouse or partner" is now "Partner". **Shared devices** have their own section and button
+  on People, also before anyone is added. **Alerts** filter by person or shared devices,
+  **Notifications** no longer ask about servers, applications and environments, and the
+  **Audit log** is in plain words. People added earlier have no age until you edit them.
 - **Android phone controls (NexGuard app 1.2).** A child's or staff member's Android
   phone (or your own, solo) gets screen time, websites visited, adult-site blocking,
   SafeSearch and block/allow lists, like a computer, plus **Beep** (rings for 30 s, even

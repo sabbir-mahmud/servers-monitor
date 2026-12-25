@@ -37,8 +37,12 @@ Last checked against the code and competitors: 25 December 2026.
 - **Roles per account:** owner, admin, guardian (a second parent), operator and viewer.
   One login can belong to several accounts with a different role in each, switched from
   the sidebar.
-- **People:** the children of a family or a company's staff, with or without a login.
-  Devices attach to a person.
+- **People:** a family's members (child, wife, husband, mother, father, partner, other
+  family) with their age, or a company's staff, with or without a login. Each can have
+  several devices. The age goes up by itself, a year after it was typed.
+- **Shared devices** belong to the whole family rather than one person.
+- **For parents:** alerts filter by person or shared devices, notification settings leave
+  out servers and applications, and the audit log is in plain words.
 - **Joining:** by invitation. Inviting an address that already has a login asks that
   person to sign in and join. Optional open sign-up (`ALLOW_SIGNUP`) asks which account
   kind to create.
@@ -488,7 +492,7 @@ release.
 |---|---|---|
 | Monitoring apps must declare `isMonitoringTool` in the manifest | Not declared | Add it. Parent and Company use different values, so they may need separate builds |
 | Apps must not prevent themselves from being uninstalled, including through device admin | Removal protection does this | Take it out of a Play build; keep the alert when protection is turned off |
-| Only children and employees may be tracked, not a spouse or other adult, even with consent | A family can add "Spouse or partner" and "Other family", and their phones share location | Remove location for them in a Play build |
+| Only children and employees may be tracked, not a spouse or other adult, even with consent | A family can add a wife, husband, partner, parents and "Other family", and their phones share location | Remove location for them in a Play build |
 
 ### Order of work
 

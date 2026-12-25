@@ -472,16 +472,18 @@ def test_child_with_only_a_computer_gets_a_short_location_hint(client, parent, s
     assert "Not on computers" in page and "alert-line" not in page
 
 
-def test_a_family_can_add_a_partner_but_not_staff(client, parent, family):
+def test_a_family_can_add_a_wife_but_not_staff(client, parent, family):
     client.force_login(parent)
     page = client.get(reverse("tenants:person_create")).content.decode()
-    assert "Spouse or partner" in page and "Staff member" not in page
-    client.post(reverse("tenants:person_create"), {"kind": "partner", "name": "Nadia"})
-    assert Person.objects.get(name="Nadia").kind == "partner"
-    resp = client.post(reverse("tenants:person_create"), {"kind": "staff", "name": "Bob"})
+    assert "Wife" in page and "Staff member" not in page
+    client.post(reverse("tenants:person_create"), {"kind": "wife", "name": "Nadia", "age": 34})
+    assert Person.objects.get(name="Nadia").kind == "wife"
+    resp = client.post(
+        reverse("tenants:person_create"), {"kind": "staff", "name": "Bob", "age": 40}
+    )
     assert resp.status_code == 200 and not Person.objects.filter(name="Bob").exists()
     page = client.get(reverse("tenants:people")).content.decode()
-    assert '<h1 class="page-title">People</h1>' in page and "Spouse or partner" in page
+    assert '<h1 class="page-title">People</h1>' in page and "Wife, 34" in page
 
 
 def test_add_device_form_has_no_blank_platform_and_offers_people_as_chips(client, parent, sara):
@@ -494,11 +496,13 @@ def test_add_device_form_has_no_blank_platform_and_offers_people_as_chips(client
 
 def test_adding_or_editing_a_person_lands_on_their_page(client, parent):
     client.force_login(parent)
-    resp = client.post(reverse("tenants:person_create"), {"kind": "child", "name": "Mira"})
+    resp = client.post(
+        reverse("tenants:person_create"), {"kind": "child", "name": "Mira", "age": 7}
+    )
     mira = Person.objects.get(name="Mira")
     assert resp["Location"] == reverse("tenants:person_detail", args=[mira.pk])
     resp = client.post(reverse("tenants:person_update", args=[mira.pk]),
-                       {"kind": "child", "name": "Mira K"})  # fmt: skip
+                       {"kind": "child", "name": "Mira K", "age": 7})  # fmt: skip
     assert resp["Location"] == reverse("tenants:person_detail", args=[mira.pk])
 
 

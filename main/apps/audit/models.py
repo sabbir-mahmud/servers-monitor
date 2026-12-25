@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.db import models
 
+from . import labels
+
 
 class AuditLog(models.Model):
     """Append-only record of who did what. Rows outlive the user and server they mention."""
@@ -32,3 +34,11 @@ class AuditLog(models.Model):
 
     def __str__(self):
         return f"{self.actor_label or 'system'} {self.action} {self.target}"
+
+    @property
+    def label(self) -> str:
+        return labels.label(self.action)
+
+    @property
+    def details(self) -> str:
+        return labels.details(self.data)

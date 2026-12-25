@@ -55,7 +55,7 @@
         <span class="avatar avatar-tone-{{ p.pk|avatar_tone }}" aria-hidden="true">{{ p.initials }}</span>
         <div class="min-w-0">
           <a class="prow-link" href="{% url 'tenants:person_detail' p.pk %}">{{ p.name }}</a>
-          {% if family or p.notes %}<div class="prow-note text-truncate">{% if family %}{{ p.get_kind_display }}{% if p.notes %} · {% endif %}{% endif %}{{ p.notes }}</div>{% endif %}
+          {% if family or p.notes %}<div class="prow-note text-truncate">{% if family %}{{ p.get_kind_display }}{% if p.age is not None %}, {{ p.age }}{% endif %}{% if p.notes %} · {% endif %}{% endif %}{{ p.notes }}</div>{% endif %}
         </div>
       </div>
       {% if show_devices %}
@@ -102,13 +102,6 @@
   {% endif %}
 </div>
 
-{% if unassigned %}
-<section class="mt-4">
-  <h2 class="section-title mb-2">Shared devices <span class="text-body-secondary fw-normal small">· not assigned to anyone</span></h2>
-  <div class="card"><div class="card-body device-list">{% for device in unassigned %}{% include "devices/_card.html" %}{% endfor %}</div></div>
-</section>
-{% endif %}
-
 {% else %}
 <div class="card onboarding">
   <div class="onboarding-body">
@@ -116,12 +109,22 @@
     <h2 class="onboarding-title">{% if family %}Start with your family{% else %}Start with your staff{% endif %}</h2>
     <p class="onboarding-sub">{% if family %}Three steps, about two minutes per device. Nothing happens on a device until you pair it on the device itself.{% else %}Add people, then assign and pair their company devices.{% endif %}</p>
     <ol class="onboarding-steps">
-      <li><span class="onboarding-num">1</span><div><strong>Add {% if family %}someone{% else %}a staff member{% endif %}</strong><span>{% if family %}A child, your partner or another relative. Just a name.{% else %}Just a name. Email is optional.{% endif %}</span></div></li>
-      <li><span class="onboarding-num">2</span><div><strong>Add their devices</strong><span>Phones, tablets, Windows, Mac or Linux.</span></div></li>
-      <li><span class="onboarding-num">3</span><div><strong>Pair on the device</strong><span>Enter the code in the {{ SITE_NAME }} app. It never expires.</span></div></li>
+      <li><span class="onboarding-num">1</span><div><strong>Add {% if family %}someone{% else %}a staff member{% endif %}</strong><span>{% if family %}A child, wife, husband, mother, father or other relative. Name and age.{% else %}Just a name. Email is optional.{% endif %}</span></div></li>
+      <li><span class="onboarding-num">2</span><div><strong>Add their devices</strong><span>As many as they have: phones, tablets, Windows, Mac or Linux.</span></div></li>
+      <li><span class="onboarding-num">3</span><div><strong>Pair on the device</strong><span>Enter the code in the {{ SITE_NAME }} app.</span></div></li>
     </ol>
     {% if perms.tenants.add_person %}<a class="btn btn-primary btn-lg" href="{% url 'tenants:person_create' %}">{% icon "plus" %} Add {{ ACCOUNT.person_label }}</a>{% endif %}
   </div>
 </div>
+{% endif %}
+
+{% if unassigned or family and show_devices %}
+<section class="mt-4" aria-labelledby="shared-title">
+  <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+    <h2 class="section-title mb-0" id="shared-title">Shared devices <span class="text-body-secondary fw-normal small">· {% if family %}used by the whole family{% else %}not assigned to anyone{% endif %}</span></h2>
+    {% if perms.devices.add_device %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'devices:create' %}">{% icon "plus" 14 %} Add shared device</a>{% endif %}
+  </div>
+  <div class="card"><div class="card-body{% if unassigned %} device-list{% endif %}">{% for device in unassigned %}{% include "devices/_card.html" %}{% empty %}<p class="small text-body-secondary mb-0">None yet. A family tablet or the living-room computer goes here.</p>{% endfor %}</div></div>
+</section>
 {% endif %}
 {% endblock %}

@@ -132,6 +132,13 @@ class ChannelForm(AccountFormMixin, forms.ModelForm):
                 if setting.placeholder:
                     field.widget.attrs["placeholder"] = setting.placeholder
                 self.fields[f"cfg_{setting.name}"] = field
+        # A family has no servers or applications, so there's nothing to choose between.
+        self.only_devices = self.account is not None and not self.account.has("servers")
+        if self.only_devices:
+            for name in ("environments", "include_servers", "include_apps", "include_devices"):
+                del self.fields[name]
+            # A channel saved with these off would stay silent with no switch to turn on.
+            self.instance.include_devices = True
         self.fields["min_severity"].help_text = "Warning includes critical alerts too."
         _style(self)
 
@@ -160,7 +167,8 @@ class ChannelForm(AccountFormMixin, forms.ModelForm):
                 self.add_error("webhook_url", problem)
         if self.kind_spec:
             self._clean_config(data)
-        if not any(data.get(f) for f in ("include_servers", "include_apps", "include_devices")):
+        sources = ("include_servers", "include_apps", "include_devices")
+        if not self.only_devices and not any(data.get(f) for f in sources):
             raise forms.ValidationError("Choose at least one kind of alert to send.")
         return data
 

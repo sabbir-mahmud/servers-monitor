@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import FAMILY_KINDS, Account, Person, PersonKind
+from .models import FAMILY_KINDS, MAX_AGE, Account, Person, PersonKind
 from .roles import Kind
 from .scoping import AccountFormMixin
 
@@ -30,6 +30,8 @@ class AccountSettingsForm(forms.ModelForm):
 
 
 class PersonForm(AccountFormMixin, forms.ModelForm):
+    age = forms.IntegerField(min_value=0, max_value=MAX_AGE)
+
     class Meta:
         model = Person
         fields = ["kind", "name", "email", "notes"]
@@ -44,12 +46,15 @@ class PersonForm(AccountFormMixin, forms.ModelForm):
             self.fields["kind"].choices = [(k.value, k.label) for k in FAMILY_KINDS]
             if self.instance._state.adding:
                 self.initial.setdefault("kind", PersonKind.CHILD)
+            else:
+                self.initial.setdefault("age", self.instance.age)
         else:
-            del self.fields["kind"]
+            del self.fields["kind"], self.fields["age"]
             if self.instance._state.adding:
                 self.instance.kind = PersonKind.STAFF
         if family:
             self.fields["name"].widget.attrs["placeholder"] = "Sara"
+            self.fields["age"].widget.attrs.update(placeholder="9", inputmode="numeric")
             self.fields["email"].help_text = "Optional."
             self.fields["notes"].widget.attrs["placeholder"] = (
                 "e.g. Year 7, has an iPad and a laptop"
@@ -58,3 +63,9 @@ class PersonForm(AccountFormMixin, forms.ModelForm):
             self.fields["name"].widget.attrs["placeholder"] = "Jordan Lee"
             self.fields["notes"].widget.attrs["placeholder"] = "e.g. Support team, London office"
         _style(self)
+
+    def save(self, commit=True):
+        # Only when it was changed: saving the same age again would move their "birthday".
+        if "age" in self.fields and "age" in self.changed_data:
+            self.instance.age = self.cleaned_data["age"]
+        return super().save(commit)

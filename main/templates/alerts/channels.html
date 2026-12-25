@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">Notifications</h1>
-    <p class="page-sub">Where alerts are sent, and which ones. Messages go out from this dashboard over HTTPS, retry on failure, and pause during maintenance windows.</p>
+    <p class="page-sub">{% if ACCOUNT.kind == "family" %}How you hear about it when a device goes quiet, a battery runs low, someone arrives or leaves, or presses SOS.{% else %}Where alerts are sent, and which ones. Messages go out from this dashboard over HTTPS, retry on failure, and pause during maintenance windows.{% endif %}</p>
   </div>
   {% if perms.alerts.add_channel %}
   <div class="page-actions">
@@ -32,11 +32,11 @@
       </div>
       <div class="d-flex flex-wrap gap-1 mt-3">
         <span class="chip">{% if c.min_severity == "critical" %}Critical only{% else %}Warning + critical{% endif %}</span>
-        {% if c.include_servers %}<span class="chip">Servers</span>{% endif %}
+        {% if ACCOUNT.kind != "family" %}{% if c.include_servers %}<span class="chip">Servers</span>{% endif %}
         {% if c.include_apps %}<span class="chip">Applications</span>{% endif %}
-        {% if c.include_devices %}<span class="chip">Devices</span>{% endif %}
+        {% if c.include_devices %}<span class="chip">Devices</span>{% endif %}{% endif %}
         {% if c.weekly_report %}<span class="chip">Weekly report</span>{% endif %}
-        {% for env in c.environments %}<span class="chip chip-env">{{ env }}</span>{% empty %}<span class="chip">All environments</span>{% endfor %}
+        {% if ACCOUNT.kind != "family" %}{% for env in c.environments %}<span class="chip chip-env">{{ env }}</span>{% empty %}<span class="chip">All environments</span>{% endfor %}{% endif %}
         {% if c.notify_resolved %}<span class="chip">+ resolved</span>{% endif %}
         {% if c.repeat_minutes %}<span class="chip">{% icon "refresh" 11 %} every {{ c.repeat_minutes }}m</span>{% endif %}
       </div>

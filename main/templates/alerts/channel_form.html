@@ -51,23 +51,24 @@
       <div class="card mb-3"><div class="card-header">{% icon "bell" 17 %} Which alerts</div><div class="card-body form-section">
         {% include "alerts/_field.html" with field=form.min_severity %}
         <div>
-          <span class="form-label d-block">Sources</span>
+          {% if form.only_devices %}<p class="form-text mt-0">Everyone's devices: not reporting, low battery, places, SOS and removed protection.</p>
+          {% else %}<span class="form-label d-block">Sources</span>
           {% include "alerts/_field.html" with field=form.include_servers %}
           {% include "alerts/_field.html" with field=form.include_apps %}
-          {% include "alerts/_field.html" with field=form.include_devices %}
+          {% include "alerts/_field.html" with field=form.include_devices %}{% endif %}
           {% include "alerts/_field.html" with field=form.weekly_report %}
         </div>
-        <div>
+        {% if not form.only_devices %}<div>
           <span class="form-label d-block">Environments</span>
           <div class="d-flex flex-wrap gap-2">{% for cb in form.environments %}<label class="check-tile py-2">{{ cb.tag }} <span class="check-tile-name">{{ cb.choice_label }}</span></label>{% endfor %}</div>
           <div class="form-text">{{ form.environments.help_text }} Applications not linked to a server are always included.</div>
-        </div>
+        </div>{% endif %}
         {% include "alerts/_field.html" with field=form.notify_resolved %}
       </div></div>
 
       <div class="card mb-3"><div class="card-header">{% icon "refresh" 17 %} Reminders</div><div class="card-body form-section">
         {% include "alerts/_field.html" with field=form.repeat_minutes %}
-        <div class="form-text mt-0">Keeps nudging until someone acknowledges the alert on the Alerts page, or it resolves. Never during maintenance.</div>
+        <div class="form-text mt-0">Keeps nudging until someone acknowledges the alert on the Alerts page, or it resolves.{% if not form.only_devices %} Never during maintenance.{% endif %}</div>
         {% include "alerts/_field.html" with field=form.is_enabled %}
       </div></div>
 

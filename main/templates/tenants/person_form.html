@@ -6,7 +6,7 @@
 <a class="back-link" href="{{ back }}">{% icon "arrow-left" 15 %} {% if object %}{{ object.name }}{% else %}{{ ACCOUNT.people_label }}{% endif %}</a>
 <div class="page-head"><div>
   <h1 class="page-title">{% if object %}Edit {{ ACCOUNT.person_label }}{% else %}Add {{ ACCOUNT.person_label }}{% endif %}</h1>
-  <p class="page-sub">{% if object %}Changes show everywhere at once. Their devices stay paired.{% elif ACCOUNT.kind == "family" %}Someone in your family whose devices you'll look after. Just a name is enough.{% else %}A staff member. Assign their company devices next.{% endif %}</p>
+  <p class="page-sub">{% if object %}Changes show everywhere at once. Their devices stay paired.{% elif ACCOUNT.kind == "family" %}Your child, wife, husband, mother, father or anyone else in the family. Their devices come next.{% else %}A staff member. Assign their company devices next.{% endif %}</p>
 </div></div>
 
 <div class="form-layout">
@@ -21,7 +21,7 @@
         <label class="kind-card platform-card">{{ radio.tag }}
           <span class="platform-card-icon">{% if radio.data.value == "child" %}{% icon "user" 20 %}{% else %}{% icon "users" 20 %}{% endif %}</span>
           <span class="kind-title">{{ radio.choice_label }}</span>
-          <span class="kind-help">{% if radio.data.value == "child" %}Son or daughter{% elif radio.data.value == "partner" %}Husband, wife or partner{% else %}Parent, grandparent, sibling…{% endif %}</span>
+          <span class="kind-help">{% if radio.data.value == "child" %}Son or daughter{% elif radio.data.value == "relative" %}Grandparent, sibling…{% else %}Your {{ radio.choice_label|lower }}{% endif %}</span>
         </label>
         {% endfor %}
       </div>
@@ -30,7 +30,7 @@
     {% endif %}
 
     <div class="form-step">
-      <div class="form-step-head"><span class="form-step-num">{% if form.kind %}2{% else %}1{% endif %}</span><span><span class="form-step-title">Details</span><span class="form-step-sub">The name is all that's needed.</span></span></div>
+      <div class="form-step-head"><span class="form-step-num">{% if form.kind %}2{% else %}1{% endif %}</span><span><span class="form-step-title">Details</span><span class="form-step-sub">{% if form.age %}Name and age are all that's needed.{% else %}The name is all that's needed.{% endif %}</span></span></div>
       <div class="name-row">
         <span class="avatar avatar-xl avatar-tone-{% if object %}{{ object.pk|avatar_tone }}{% else %}0{% endif %}" data-avatar-preview aria-hidden="true">{% if object %}{{ object.initials }}{% else %}?{% endif %}</span>
         <div class="flex-grow-1 min-w-0">
@@ -38,6 +38,11 @@
           {{ form.name }}
           {% for e in form.name.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
         </div>
+        {% if form.age %}<div class="name-row-age">
+          <label class="form-label" for="{{ form.age.id_for_label }}">{{ form.age.label }}</label>
+          {{ form.age }}
+          {% for e in form.age.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
+        </div>{% endif %}
       </div>
       <div class="field-grid">
         {% include "alerts/_field.html" with field=form.email %}
@@ -75,8 +80,8 @@
       <h2 class="side-title">What happens next</h2>
       <ol class="next-steps">
         <li><strong>Add them</strong><span>You'll land on their page.</span></li>
-        <li><strong>Add their devices</strong><span>Phones, tablets, Windows, Mac or Linux.</span></li>
-        <li><strong>Pair on each device</strong><span>Enter the code in the {{ SITE_NAME }} app. It never expires.</span></li>
+        <li><strong>Add their devices</strong><span>As many as they have: phones, tablets, Windows, Mac or Linux.</span></li>
+        <li><strong>Pair on each device</strong><span>Enter the code in the {{ SITE_NAME }} app.</span></li>
       </ol>
     </section>
     {% endif %}

@@ -296,11 +296,14 @@ def test_family_home_is_its_people(client, family_owner):
     page = client.get(reverse("tenants:people")).content.decode()
     assert "People" in page and "Add person" in page and "Servers" not in page
     client.post(
-        reverse("tenants:person_create"), {"kind": "child", "name": "Sara", "notes": "iPad"}
+        reverse("tenants:person_create"),
+        {"kind": "child", "name": "Sara", "age": 9, "notes": "iPad"},
     )
     (sara,) = Person.objects.all()
     assert sara.kind == "child" and sara.account.kind == "family"
-    resp = client.post(reverse("tenants:person_create"), {"kind": "child", "name": "sara"})
+    resp = client.post(
+        reverse("tenants:person_create"), {"kind": "child", "name": "sara", "age": 9}
+    )
     assert "already has that name" in resp.content.decode()
     # Family owners don't have to use 2FA (they can't run anything on servers).
     from apps.users import twofactor

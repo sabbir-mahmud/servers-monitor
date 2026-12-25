@@ -1534,10 +1534,15 @@ legend.form-step-head { float: left; } /* keeps a <legend> inside the box instea
 .person-chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .person-chip .avatar { width: 28px; height: 28px; border-radius: 50%; font-size: .7rem; }
 .avatar-shared { background: var(--surface-3); color: var(--muted); display: grid; place-items: center; }
+a.person-chip { text-decoration: none; }
+.person-chip.active { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 .person-chip-name { font-size: .88rem; font-weight: 600; color: var(--ink); }
 
 .fixed-choice { display: flex; align-items: center; gap: .75rem; padding: .75rem .9rem; border: 1px dashed var(--line-strong); border-radius: var(--radius); max-width: 30rem; }
 .name-row { display: flex; align-items: flex-end; gap: 1rem; margin-bottom: 1rem; }
+.name-row { flex-wrap: wrap; }
+.name-row > .flex-grow-1 { flex-basis: 10rem; }
+.name-row-age { flex: 0 0 6rem; }
 .name-row .avatar-xl { flex: none; transition: background .2s; }
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 @media (max-width: 767.98px) { .field-grid { grid-template-columns: 1fr; } }
