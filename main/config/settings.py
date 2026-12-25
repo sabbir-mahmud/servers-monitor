@@ -40,6 +40,9 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
+    # Lets WhiteNoise serve static files under runserver too. Django's own handler sends no
+    # Cache-Control, so browsers kept using an old app.css until a hard reload.
+    "whitenoise.runserver_nostatic",
     "django.contrib.staticfiles",
     "apps.core",
     "apps.tenants",

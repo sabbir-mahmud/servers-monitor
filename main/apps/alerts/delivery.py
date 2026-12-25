@@ -149,7 +149,7 @@ def compose(alert: Alert, event: str, note: str = "") -> Message:
         device = alert.device
         where = device.name + (f" · {device.person.name}" if device.person_id else "")
     if alert.is_event:
-        icon = {"place": "📍", "tamper": "⚠️"}.get(alert.kind, "ℹ️")
+        icon = {"tamper": "⚠️"}.get(alert.kind, "ℹ️")
         title = alert.message
         head = f"{icon} {title}"
         tail = f"at {timezone.localtime(alert.opened_at):%H:%M %Z}"

@@ -57,7 +57,7 @@ def membership_of(user) -> Membership | None:
 
 
 def can_see_activity(request) -> bool:
-    """May this person see where people are and what they do (location, places, screen time,
+    """May this person see where people are and what they do (location, screen time,
     websites) in the current account? Asked of the membership, not `has_perm`: running the
     installation (superuser) is no reason to see someone's whereabouts."""
     membership = getattr(request, "membership", None)

@@ -23,6 +23,50 @@
   });
 })();
 
+// Sidebar: a full column or a rail of icons, remembered per browser. Set in <head>, like
+// the theme, so the page never jumps. In the rail, each link's name shows as a tooltip.
+(function () {
+  const root = document.documentElement;
+  const read = () => { try { return localStorage.getItem("sm-nav") === "rail"; } catch (e) { return false; } };
+  const wide = window.matchMedia("(min-width: 992px)");
+  let rail = read();
+  const apply = () => {
+    if (rail) root.setAttribute("data-nav", "rail"); else root.removeAttribute("data-nav");
+    document.querySelectorAll("[data-nav-rail]").forEach((b) => {
+      const label = rail ? "Expand sidebar" : "Collapse sidebar";
+      b.setAttribute("aria-expanded", String(!rail));
+      b.setAttribute("aria-label", label);
+      b.title = label;
+    });
+    if (!window.bootstrap) return;
+    document.querySelectorAll("[data-nav-tip]").forEach((a) => {
+      const tip = bootstrap.Tooltip.getOrCreateInstance(a, {
+        title: a.dataset.navTip, placement: "right", container: "body", trigger: "hover focus", animation: false,
+      });
+      if (rail && wide.matches) tip.enable(); else { tip.hide(); tip.disable(); }
+    });
+  };
+  apply();
+  document.addEventListener("DOMContentLoaded", () => {
+    apply();
+    // A short window scrolls the links: keep the current one in view.
+    const nav = document.querySelector(".side-nav"), here = nav && nav.querySelector(".active");
+    if (here && here.offsetTop + here.offsetHeight > nav.offsetTop + nav.clientHeight) nav.scrollTop = here.offsetTop - nav.clientHeight / 2;
+  });
+  wide.addEventListener("change", apply);
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-nav-rail]")) return;
+    rail = !rail;
+    try { localStorage.setItem("sm-nav", rail ? "rail" : "full"); } catch (err) { /* private mode */ }
+    apply();
+  });
+  // Two open layers would fight over the keyboard focus: a dialog closes the phone drawer.
+  document.addEventListener("show.bs.modal", () => {
+    const drawer = window.bootstrap && bootstrap.Offcanvas.getInstance("#sidebar");
+    if (drawer) drawer.hide();
+  });
+})();
+
 // Sparkline hover: crosshair + tooltip at the nearest sample. Re-bound after HTMX swaps.
 function bindSparks(root) {
   root.querySelectorAll(".spark:not([data-bound])").forEach((fig) => {
@@ -510,3 +554,32 @@ document.addEventListener("input", (e) => {
   const none = document.querySelector("[data-tpl-none]");
   if (none) none.hidden = shown > 0;
 });
+
+// Filters that apply as soon as you pick something.
+document.addEventListener("change", (e) => {
+  const form = e.target.form; // not closest(): a select can belong to a form elsewhere
+  if (form?.matches("[data-autosubmit]")) form.requestSubmit();
+});
+// Back can restore the page with the new choice still showing over the old list.
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) document.querySelectorAll("form[data-autosubmit]").forEach((f) => f.reset());
+});
+
+// Settings forms stay quiet until something is edited: the save buttons, and the password a
+// new email needs, show only then. Passwords don't count, since browsers fill them in.
+// After an error everything stays visible (data-changes="shown"), as it does without scripts.
+(function () {
+  const edited = (el) => el.type !== "password" && el.type !== "hidden" && el.defaultValue !== undefined && el.value !== el.defaultValue;
+  const update = (form) => {
+    const names = [...form.elements].filter(edited).map((el) => el.name);
+    form.querySelectorAll("[data-when-changed]").forEach((part) => {
+      const only = part.dataset.whenChanged;
+      part.hidden = only ? !names.includes(only) : !names.length;
+    });
+  };
+  const all = () => document.querySelectorAll('form[data-changes=""]').forEach(update);
+  document.addEventListener("input", (e) => { if (e.target.form?.matches('[data-changes=""]')) update(e.target.form); });
+  document.addEventListener("reset", (e) => { if (e.target.matches('[data-changes=""]')) setTimeout(update, 0, e.target); });
+  document.addEventListener("DOMContentLoaded", all);
+  window.addEventListener("pageshow", all); // Back can bring edits with it
+})();

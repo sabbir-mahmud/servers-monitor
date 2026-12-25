@@ -5,264 +5,177 @@
 <a class="back-link" href="{{ back_url }}">{% icon "arrow-left" 15 %} {% if device.person %}{{ device.person.name }}{% elif ACCOUNT.kind == "solo" %}Devices{% else %}{{ ACCOUNT.people_label }}{% endif %}</a>
 
 <header class="profile-head">
-  <span class="device-icon device-icon-xl is-{{ device.state }}" aria-hidden="true">{% icon device|device_icon 28 %}</span>
+  <span class="avatar avatar-lg avatar-shared" aria-hidden="true">{% icon device|device_icon 24 %}</span>
   <div class="min-w-0 flex-grow-1">
-    <h1 class="page-title mb-1">{{ device.name }}</h1>
+    <h1 class="page-title">{{ device.name }}</h1>
     <div class="profile-sub">
-      {% device_badge device.state %}
-      <span>{{ device.get_platform_display }}{% if device.os_version %} · {{ device.os_version }}{% endif %}</span>
-      {% if device.person %}<a href="{% url 'tenants:person_detail' device.person.pk %}">{% icon "user" 13 %} {{ device.person.name }}</a>{% elif ACCOUNT.kind != "solo" %}<span>Shared device</span>{% endif %}
+      <span>{{ device.get_platform_display }}</span>
+      {% if ACCOUNT.kind != "solo" and not device.person %}<span>Shared device</span>{% endif %}
     </div>
   </div>
   <div class="page-actions">
-    {% if perms.devices.add_device %}<a class="btn btn-outline-secondary" href="{% url 'devices:pair' device.pk %}">{% icon "qr" %} {% if device.is_paired %}Pair again{% else %}Pair{% endif %}</a>{% endif %}
-    {% if perms.devices.change_device and device.can_beep %}<form method="post" action="{% url 'devices:beep' device.pk %}">{% csrf_token %}<button class="btn btn-outline-secondary" title="Rings loudly for 30 seconds, even on silent">{% icon "bell" %} Beep</button></form>{% endif %}
-    {% if perms.devices.change_device %}<a class="btn btn-outline-secondary" href="{% url 'devices:update' device.pk %}">{% icon "edit" %} Edit</a>{% endif %}
+    {% if perms.devices.change_device and device.can_beep %}<form method="post" action="{% url 'devices:beep' device.pk %}">{% csrf_token %}<button class="btn btn-outline-secondary" title="Rings loudly for 30 seconds, even on silent">Beep</button></form>{% endif %}
+    {% if perms.devices.add_device %}<a class="btn {% if device.is_paired %}btn-outline-secondary{% else %}btn-primary{% endif %}" href="{% url 'devices:pair' device.pk %}">{% if device.is_paired %}Pair again{% else %}Pair{% endif %}</a>{% endif %}
+    {% if perms.devices.change_device %}<a class="btn btn-outline-secondary" href="{% url 'devices:update' device.pk %}">Edit</a>{% endif %}
   </div>
 </header>
 
-{% if not device.is_paired %}
-<a class="alert-line is-info" href="{% url 'devices:pair' device.pk %}">{% icon "qr" 18 %}<span class="min-w-0"><strong>Not paired yet.</strong> Enter the pairing code in the {{ SITE_NAME }} app on the {{ device.get_platform_display }}.</span><span class="alert-line-cta">Pairing steps {% icon "chevron" 14 %}</span></a>
-{% elif device.state == "offline" %}
-<div class="alert-line is-critical" role="status">{% icon "alert" 18 %}<span class="min-w-0"><strong>Offline since {{ device.last_seen_at|date:"D j M, H:i" }}</strong> ({{ device.last_seen_at|ago }}). Switched off, out of signal or battery, or the app was removed.</span>
-  {% if perms.devices.add_device %}<a class="alert-line-cta" href="{% url 'devices:pair' device.pk %}">Reset? Pair again {% icon "chevron" 14 %}</a>{% endif %}</div>
-{% elif device.battery_low %}
-<div class="alert-line is-warning" role="status">{% icon "battery" 18 %}<span class="min-w-0"><strong>Battery at {{ device.battery_percent }}%</strong> and not charging. It goes quiet when it runs out.</span></div>
-{% endif %}
-
-<section class="statbar" aria-label="Right now">
-  <div class="statbar-item">
-    <span class="statbar-label">Last online</span>
-    <span class="statbar-value {% if device.state == 'online' %}text-good{% elif device.state == 'offline' %}text-critical{% endif %}">{% if device.state == "online" %}Now{% elif device.last_seen_at %}{{ device.last_seen_at|ago }}{% else %}Never{% endif %}</span>
-    <span class="statbar-sub">{% if device.is_paired %}Checks in every {{ device.checkin_seconds|every }}{% else %}After pairing{% endif %}</span>
-  </div>
-  <div class="statbar-item">
-    <span class="statbar-label">Battery</span>
-    {% if device.battery_percent is not None %}
-    <span class="statbar-value {% if device.battery_low %}text-critical{% endif %}">{{ device.battery_percent }}%</span>
-    <div class="vbar {% if device.battery_low %}is-low{% elif device.charging %}is-good{% endif %}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ device.battery_percent }}" aria-label="Battery"><span style="width: {{ device.battery_percent }}%"></span></div>
-    <span class="statbar-sub">{% if device.charging %}Charging{% else %}On battery{% endif %}</span>
-    {% else %}<span class="statbar-value">—</span><span class="statbar-sub">{% if device.is_paired %}No battery (a desktop?){% else %}After pairing{% endif %}</span>{% endif %}
-  </div>
-  <div class="statbar-item">
-    <span class="statbar-label">Storage</span>
-    {% if device.storage_used_percent is not None %}
-    <span class="statbar-value">{{ device.storage_free|filesizeformat }} <span class="statbar-of">free</span></span>
-    <div class="vbar {% if device.storage_used_percent >= 90 %}is-low{% endif %}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ device.storage_used_percent }}" aria-label="Storage used"><span style="width: {{ device.storage_used_percent }}%"></span></div>
-    <span class="statbar-sub">{{ device.storage_used_percent }}% of {{ device.storage_total|filesizeformat }} used</span>
-    {% else %}<span class="statbar-value">—</span><span class="statbar-sub">Not reported</span>{% endif %}
-  </div>
-  <div class="statbar-item">
-    <span class="statbar-label">Network</span>
-    <span class="statbar-value">{% if device.network == "wifi" %}Wi-Fi{% elif device.network == "none" %}No connection{% elif device.network %}{{ device.network|title }}{% else %}—{% endif %}</span>
-    <span class="statbar-sub text-truncate">{% if not SEES_ACTIVITY %}&nbsp;{% elif device.network_name %}{{ device.network_name }}{% elif device.last_ip %}from {{ device.last_ip }}{% else %}Not reported{% endif %}</span>
-  </div>
+{# Right now: one row per reading, and only the readings this device sends. #}
+<section class="card ftable-card" aria-label="Right now">
+<table class="table align-middle ftable ft-pairs">
+  <tbody>
+    <tr><th scope="row">Status</th>
+      <td><span class="child-status status-{% if device.state == "online" %}good{% elif device.state == "offline" %}critical{% else %}muted{% endif %}"><span class="status-dot" aria-hidden="true"></span>{{ device.state_label }}</span></td>
+      <td>{% if not device.is_paired %}Enter the pairing code in the {{ SITE_NAME }} app on the {{ device.get_platform_display }}{% elif device.state == "offline" %}Last seen {{ device.last_seen_at|ago }}, {{ device.last_seen_at|date:"j M, H:i" }}{% else %}Checks in every {{ device.checkin_seconds|every }}{% endif %}</td></tr>
+    {% if device.battery_percent is not None %}<tr><th scope="row">Battery</th><td{% if device.battery_low %} class="text-critical"{% endif %}>{{ device.battery_percent }}%</td><td>{% if device.charging %}Charging{% else %}Not charging{% endif %}</td></tr>{% endif %}
+    {% if device.storage_used_percent is not None %}<tr><th scope="row">Storage</th><td{% if device.storage_used_percent >= 90 %} class="text-critical"{% endif %}>{{ device.storage_free|filesizeformat }} free</td><td>{{ device.storage_used_percent }}% of {{ device.storage_total|filesizeformat }} used</td></tr>{% endif %}
+    {% if device.network %}<tr><th scope="row">Network</th><td>{% if device.network == "wifi" %}Wi-Fi{% elif device.network == "none" %}No connection{% else %}{{ device.network|title }}{% endif %}</td><td>{% if SEES_ACTIVITY %}{{ device.network_name }}{% endif %}</td></tr>{% endif %}
+    {% if device.cpu_percent is not None %}<tr><th scope="row">CPU</th><td{% if device.cpu_percent >= 90 %} class="text-critical"{% endif %}>{{ device.cpu_percent|floatformat:0 }}%</td><td></td></tr>{% endif %}
+    {% if device.memory_used_percent is not None %}<tr><th scope="row">Memory</th><td{% if device.memory_used_percent >= 90 %} class="text-critical"{% endif %}>{{ device.memory_used_percent }}%</td><td>{{ device.memory_used|filesizeformat }} of {{ device.memory_total|filesizeformat }}</td></tr>{% endif %}
+    {% if device.gpu_percent is not None %}<tr><th scope="row">GPU</th><td{% if device.gpu_percent >= 90 %} class="text-critical"{% endif %}>{{ device.gpu_percent|floatformat:0 }}%</td><td></td></tr>{% endif %}
+    {% if not SEES_ACTIVITY %}<tr><th scope="row">Location</th><td>Private</td><td>Location and activity are private to the people who manage this account</td></tr>
+    {% elif device.is_paired and device.is_phone and not device.has_location %}<tr><th scope="row">Location</th><td>Not shared yet</td><td>Allow location for {{ SITE_NAME }} on the {{ device.get_platform_display }}</td></tr>{% endif %}
+  </tbody>
+</table>
 </section>
 
-{% if device.has_health %}
-<section class="statbar is-3" aria-label="Health at the last check-in">
-  {% with when=device.last_seen_at|ago %}
-  <div class="statbar-item">
-    <span class="statbar-label">CPU</span>
-    {% if device.cpu_percent is not None %}
-    <span class="statbar-value">{{ device.cpu_percent|floatformat:0 }}%</span>
-    <div class="vbar {% if device.cpu_percent >= 90 %}is-low{% endif %}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ device.cpu_percent|floatformat:0 }}" aria-label="CPU"><span style="width: {{ device.cpu_percent|floatformat:0 }}%"></span></div>
-    <span class="statbar-sub">{% if device.state == "online" %}Busy right now{% else %}As of {{ when }}{% endif %}</span>
-    {% else %}<span class="statbar-value">—</span><span class="statbar-sub">Not reported</span>{% endif %}
-  </div>
-  <div class="statbar-item">
-    <span class="statbar-label">Memory</span>
-    {% if device.memory_used_percent is not None %}
-    <span class="statbar-value">{{ device.memory_used_percent }}%</span>
-    <div class="vbar {% if device.memory_used_percent >= 90 %}is-low{% endif %}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ device.memory_used_percent }}" aria-label="Memory used"><span style="width: {{ device.memory_used_percent }}%"></span></div>
-    <span class="statbar-sub">{{ device.memory_used|filesizeformat }} of {{ device.memory_total|filesizeformat }}{% if device.state != "online" %} · as of {{ when }}{% endif %}</span>
-    {% else %}<span class="statbar-value">—</span><span class="statbar-sub">Not reported</span>{% endif %}
-  </div>
-  <div class="statbar-item">
-    <span class="statbar-label">GPU</span>
-    {% if device.gpu_percent is not None %}
-    <span class="statbar-value">{{ device.gpu_percent|floatformat:0 }}%</span>
-    <div class="vbar {% if device.gpu_percent >= 90 %}is-low{% endif %}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ device.gpu_percent|floatformat:0 }}" aria-label="GPU"><span style="width: {{ device.gpu_percent|floatformat:0 }}%"></span></div>
-    <span class="statbar-sub">{% if device.state == "online" %}Graphics right now{% else %}As of {{ when }}{% endif %}</span>
-    {% else %}<span class="statbar-value">—</span><span class="statbar-sub">Not reported on this computer</span>{% endif %}
-  </div>
-  {% endwith %}
-</section>
-{% endif %}
-
-{% if device.has_health or charts.cpu or charts.battery or charts.disk %}
-{% partialdef charts inline %}
-<section id="charts" class="card health-card" aria-labelledby="health-title"
-  hx-get="{% url 'devices:detail' device.pk %}?part=charts&range={{ range_key }}" hx-trigger="every 60s [!document.hidden]" hx-swap="outerHTML">
-  <div class="card-header"><span id="health-title">{% icon "chart" 17 %} Health</span>
-    <div class="card-actions">
-      {% if charts.data_from %}<span class="muted small d-none d-md-inline" title="Nothing was recorded before this, so the chart starts empty">Recording since {{ charts.data_from|date:"M j, H:i" }}</span>{% endif %}
-      <div class="segmented" role="group" aria-label="Time range">
-        {% for r in ranges %}<button type="button" class="{% if r == range_key %}active{% endif %}" aria-pressed="{% if r == range_key %}true{% else %}false{% endif %}"
-          hx-get="{% url 'devices:detail' device.pk %}?part=charts&range={{ r }}" hx-target="#charts" hx-swap="outerHTML">{{ r }}</button>{% endfor %}
-      </div>
+{% if SEES_ACTIVITY and device.has_location %}
+<section class="card ftable-card ploc" aria-labelledby="where-title">
+  <div class="ploc-head">
+    <div class="min-w-0">
+      <h2 class="section-title" id="where-title">Location</h2>
+      <p class="ft-sub mb-0">{{ device.location_at|ago }}{% if device.location_accuracy_m is not None %}{% if device.location_accuracy_m >= 25000 %}. Town only, from its internet address (<a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP location by DB-IP</a>){% else %}, within {{ device.location_accuracy_m }} m{% endif %}{% endif %}</p>
     </div>
+    <a class="ft-action flex-none" href="https://www.google.com/maps/search/?api=1&amp;query={{ device.latitude }},{{ device.longitude }}" target="_blank" rel="noopener noreferrer">Google Maps</a>
   </div>
-  {% if charts.data_from %}<div class="chart-note d-md-none">Recording since {{ charts.data_from|date:"M j, H:i" }}</div>{% endif %}
-  <div class="card-body pt-4"><div class="row g-4 gx-lg-5">
-    {% if charts.cpu or device.has_health %}<div class="col-12 col-lg-4">{% sparkline charts.cpu charts.start charts.end "CPU" %}</div>
-    <div class="col-12 col-lg-4">{% sparkline charts.memory charts.start charts.end "Memory" %}</div>{% endif %}
-    {% if charts.gpu %}<div class="col-12 col-lg-4">{% sparkline charts.gpu charts.start charts.end "GPU" %}</div>{% endif %}
-    {% if charts.battery %}<div class="col-12 col-lg-4">{% sparkline charts.battery charts.start charts.end "Battery" %}</div>{% endif %}
-    {% if charts.disk %}<div class="col-12 col-lg-4">{% sparkline charts.disk charts.start charts.end "Storage used" %}</div>{% endif %}
-  </div>
-  <p class="small text-body-secondary mt-3 mb-0">Kept for {{ DEVICE_METRICS_DAYS }} days. Each point is an average of the check-ins in that stretch.</p></div>
+  {% if map %}{% with initials=device.person.initials|default:"•" tone=device.person_id|avatar_tone %}{% include "devices/_map.html" with m=map label="Map of "|add:device.name|add:"'s last location" href=device|map_link %}{% endwith %}
+  {% else %}<p class="ploc-only">{{ device.latitude }}, {{ device.longitude }} <a class="ft-action ms-2" href="{{ device|map_link }}" target="_blank" rel="noopener noreferrer">Open map</a></p>{% endif %}
+  {% if locations %}
+  <table class="table table-hover align-middle ftable">
+    <thead><tr><th scope="col">When</th><th scope="col">Source</th><th scope="col">Location</th><th scope="col">Accuracy</th></tr></thead>
+    <tbody>
+    {% for loc in locations %}{% if forloop.counter == 7 %}</tbody><tbody class="collapse" id="older-locations">{% endif %}
+      <tr class="loc-row">
+        <td class="ft-when" title="{{ loc.recorded_at }}">{% if loc.recorded_at|date:"Ymd" == now_ymd %}Today{% else %}{{ loc.recorded_at|date:"j M" }}{% endif %}, {{ loc.recorded_at|date:"H:i" }}</td>
+        <td class="ft-from">{{ loc.get_source_display }}</td>
+        <td class="ft-coords"><a href="{{ loc|map_link }}" target="_blank" rel="noopener noreferrer">{{ loc.latitude|floatformat:5 }}, {{ loc.longitude|floatformat:5 }}<span class="visually-hidden">: open on a map (new tab)</span></a></td>
+        <td class="ft-seen">{% if loc.accuracy_m is not None %}±{{ loc.accuracy_m }} m{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if locations|length > 6 %}<button class="ft-more collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#older-locations" aria-expanded="false" aria-controls="older-locations"><span class="when-closed">Show older</span><span class="when-open">Show fewer</span></button>{% endif %}
+  {% endif %}
 </section>
-{% endpartialdef %}
 {% endif %}
 
-{% if activity %}
-<section class="card activity-card" id="activity" aria-labelledby="activity-title">
-  <div class="dlist-head">
-    <h2 class="card-title-lg" id="activity-title">{% icon "clock" 17 %} Activity</h2>
+{% if activity and controls.screen_time or activity and controls.web_activity %}
+<section class="card ftable-card ploc" id="activity" aria-labelledby="activity-title">
+  <div class="ploc-head">
+    <div class="min-w-0">
+      <h2 class="section-title" id="activity-title">Activity</h2>
+      {% if controls.screen_time %}<p class="ft-sub mb-0">{{ activity.total|duration }} of screen time{% if activity.users|length > 1 %}, signed in as {{ activity.users|join:", " }}{% endif %}</p>{% endif %}
+    </div>
     <nav class="day-nav" aria-label="Day">
       {% if activity.prev %}<a class="btn btn-sm btn-outline-secondary btn-icon" href="?day={{ activity.prev|date:'Y-m-d' }}#activity" aria-label="Previous day">{% icon "arrow-left" 14 %}</a>{% endif %}
       <span class="day-nav-label">{% if activity.is_today %}Today{% else %}{{ activity.day|date:"D j M" }}{% endif %}</span>
       {% if activity.next %}<a class="btn btn-sm btn-outline-secondary btn-icon" href="?day={{ activity.next|date:'Y-m-d' }}#activity" aria-label="Next day">{% icon "chevron" 14 %}</a>{% endif %}
     </nav>
   </div>
-  {% if not controls.screen_time and not controls.web_activity %}
-  <p class="activity-empty">Screen time and websites are off for this {% if device.is_phone %}phone{% else %}computer{% endif %}.{% if perms.devices.change_device %} <a href="{% url 'devices:controls' device.pk %}">Turn them on</a>.{% endif %}</p>
-  {% else %}
-  <div class="activity-grid">
-    <div>
-      <h3 class="side-title">Screen time</h3>
-      {% if controls.screen_time %}
-      <div class="activity-total">{{ activity.total|duration }}</div>
-      <div class="week-bars" role="img" aria-label="Screen time over the last 7 days">
-        {% for d in activity.week %}<div class="week-bar{% if d.day == activity.day %} is-current{% endif %}" title="{{ d.day|date:'D j M' }}: {{ d.seconds|duration }}"><span style="height: {{ d.share }}%"></span><small>{{ d.day|date:"D"|slice:":2" }}</small></div>{% endfor %}
-      </div>
-      <ol class="bar-list" role="list">
-        {% for a in activity.apps %}<li><span class="bar-list-name text-truncate">{{ a.app }}</span><span class="bar-list-value">{{ a.seconds|duration }}</span><div class="vbar"><span style="width: {{ a.share }}%"></span></div></li>
-        {% empty %}<li class="small text-body-secondary">Nothing recorded this day.</li>{% endfor %}
-      </ol>
-      {% if activity.users|length > 1 %}<p class="small text-body-secondary mt-2 mb-0">Signed in as {{ activity.users|join:", " }}.</p>{% endif %}
-      {% else %}<p class="small text-body-secondary">Off.</p>{% endif %}
+  {% if controls.web_activity and device.web_no_access %}
+  <p class="activity-access"><strong>{{ device.web_no_access|join:", " }}: not allowed to read.</strong>
+    {% if device.platform == "macos" %}On the Mac, open System Settings → Privacy &amp; Security → Full Disk Access, click +, press ⌘ ⇧ G, enter <code>{% if device.agent_mode == "user" %}~/Library/Application Support/NexGuard/nexguard{% else %}/Library/Application Support/NexGuard/nexguard{% endif %}</code> and switch it on. Visits from then on show up within about 10 minutes.{% else %}The computer's security settings stop the agent reading this browser's history.{% endif %}</p>
+  {% endif %}
+  <div class="activity-cols">
+    {% if controls.screen_time %}
+    <table class="table align-middle ftable-plain">
+      <thead><tr><th scope="col">App</th><th scope="col" class="text-end">Time</th></tr></thead>
+      <tbody>
+        {% for a in activity.apps %}<tr><td>{{ a.app }}</td><td class="text-end num">{{ a.seconds|duration }}</td></tr>
+        {% empty %}<tr><td colspan="2" class="text-body-secondary">Nothing recorded this day.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    {% if controls.web_activity %}
+    <table class="table align-middle ftable-plain">
+      <thead><tr><th scope="col">Website</th><th scope="col" class="text-end">Visits</th><th scope="col" class="text-end">Time</th></tr></thead>
+      <tbody>
+        {% for s in activity.sites %}<tr><td>{{ s.domain }}</td><td class="text-end num">{{ s.visits }}</td><td class="text-end num">{% if s.seconds %}{{ s.seconds|duration }}{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="3" class="text-body-secondary">No websites recorded this day.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% if device.has_health or charts.cpu or charts.battery or charts.disk %}
+{% partialdef charts inline %}
+<section id="charts" class="card ftable-card ploc" aria-labelledby="health-title"
+  hx-get="{% url 'devices:detail' device.pk %}?part=charts&range={{ range_key }}" hx-trigger="every 60s [!document.hidden]" hx-swap="outerHTML">
+  <div class="ploc-head">
+    <div class="min-w-0">
+      <h2 class="section-title" id="health-title">History</h2>
+      <p class="ft-sub mb-0">{% if charts.data_from %}Recording since {{ charts.data_from|date:"j M, H:i" }}{% else %}Kept for {{ DEVICE_METRICS_DAYS }} days{% endif %}</p>
     </div>
-    <div>
-      <h3 class="side-title">Websites</h3>
-      {% if controls.web_activity %}
-      {% if device.web_no_access %}
-      <div class="alert alert-warning small" role="status">{% icon "alert" %}<div>
-        <strong>{{ device.web_no_access|join:", " }}: not allowed to read.</strong>
-        {% if device.platform == "macos" %}On the Mac, open System Settings → Privacy &amp; Security → Full Disk Access, click +, press ⌘ ⇧ G, enter <code>{% if device.agent_mode == "user" %}~/Library/Application Support/NexGuard/nexguard{% else %}/Library/Application Support/NexGuard/nexguard{% endif %}</code> and switch it on. Visits from then on show up within about 10 minutes.{% else %}The computer's security settings stop the agent reading this browser's history.{% endif %}
-      </div></div>
-      {% endif %}
-      <table class="table table-sm site-table mb-0">
-        <thead><tr><th scope="col">Site</th><th scope="col" class="text-end">Visits</th><th scope="col" class="text-end">Time</th></tr></thead>
-        <tbody>
-          {% for s in activity.sites %}<tr><td class="text-truncate">{{ s.domain }}</td><td class="text-end num">{{ s.visits }}</td><td class="text-end num">{% if s.seconds %}{{ s.seconds|duration }}{% else %}—{% endif %}</td></tr>
-          {% empty %}<tr><td colspan="3" class="small text-body-secondary">No websites recorded this day.</td></tr>{% endfor %}
-        </tbody>
-      </table>
-      {% else %}<p class="small text-body-secondary">Off.</p>{% endif %}
+    <div class="segmented" role="group" aria-label="Time range">
+      {% for r in ranges %}<button type="button" class="{% if r == range_key %}active{% endif %}" aria-pressed="{% if r == range_key %}true{% else %}false{% endif %}"
+        hx-get="{% url 'devices:detail' device.pk %}?part=charts&range={{ r }}" hx-target="#charts" hx-swap="outerHTML">{{ r }}</button>{% endfor %}
     </div>
   </div>
-  <p class="small text-body-secondary activity-note">Kept for {{ DEVICE_ACTIVITY_DAYS }} days. Websites show the site only, never pages or searches. Private and incognito windows aren't recorded by browsers, so they don't appear here.</p>
-  {% endif %}
+  <div class="card-body pt-2"><div class="row g-4 gx-lg-5">
+    {% if charts.cpu or device.has_health %}<div class="col-12 col-lg-4">{% sparkline charts.cpu charts.start charts.end "CPU" %}</div>
+    <div class="col-12 col-lg-4">{% sparkline charts.memory charts.start charts.end "Memory" %}</div>{% endif %}
+    {% if charts.gpu %}<div class="col-12 col-lg-4">{% sparkline charts.gpu charts.start charts.end "GPU" %}</div>{% endif %}
+    {% if charts.battery %}<div class="col-12 col-lg-4">{% sparkline charts.battery charts.start charts.end "Battery" %}</div>{% endif %}
+    {% if charts.disk %}<div class="col-12 col-lg-4">{% sparkline charts.disk charts.start charts.end "Storage used" %}</div>{% endif %}
+  </div>
+  </div>
 </section>
+{% endpartialdef %}
 {% endif %}
 
 {% if device.platform in "windows macos linux android" and device.person or device.platform in "windows macos linux android" and ACCOUNT.kind == "solo" %}
-<section class="card controls-card" aria-labelledby="controls-title">
-  <div class="dlist-head">
-    <h2 class="card-title-lg" id="controls-title">{% icon "shield" 17 %} Controls</h2>
-    {% if device.controls_allowed and perms.devices.change_device %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'devices:controls' device.pk %}">{% icon "edit" 14 %} Change</a>{% endif %}
+<section class="card ftable-card ploc" aria-labelledby="controls-title">
+  <div class="ploc-head">
+    <div class="min-w-0">
+      <h2 class="section-title" id="controls-title">Controls</h2>
+      {% if not device.controls_allowed %}<p class="ft-sub mb-0">{{ device.controls_block_reason }}</p>{% endif %}
+    </div>
+    {% if device.controls_allowed and perms.devices.change_device %}<a class="ft-action flex-none" href="{% url 'devices:controls' device.pk %}">Change</a>{% endif %}
   </div>
   {% if device.controls_allowed %}
-  <ul class="controls-list" role="list">
-    <li><span>Screen time</span><span class="{% if controls.screen_time %}text-good{% else %}text-body-secondary{% endif %}">{% if controls.screen_time %}On{% else %}Off{% endif %}</span></li>
-    <li><span>Websites visited</span><span class="{% if controls.web_activity %}text-good{% else %}text-body-secondary{% endif %}">{% if controls.web_activity %}On{% else %}Off{% endif %}</span></li>
-    <li><span>Location</span><span class="{% if controls.location %}text-good{% else %}text-body-secondary{% endif %}">{% if controls.location %}On{% else %}Off{% endif %}</span></li>
-    {% if not device.can_block %}<li><span>Blocking</span><span class="text-body-secondary">Needs the administrator install</span></li>{% else %}
-    <li><span>Adult websites</span><span class="{% if controls.block_adult %}text-good{% else %}text-body-secondary{% endif %}">{% if controls.block_adult %}Blocked{% else %}Not blocked{% endif %}</span></li>
-    <li><span>SafeSearch</span><span class="{% if controls.safe_search %}text-good{% else %}text-body-secondary{% endif %}">{% if controls.safe_search %}On{% else %}Off{% endif %}</span></li>
-    {% if controls.blocked_domains %}<li><span>Also blocked</span><span>{{ controls.blocked_domains.split|length }} site{{ controls.blocked_domains.split|length|pluralize }}</span></li>{% endif %}{% endif %}
-  </ul>
-  {% else %}
-  <p class="activity-empty">{{ device.controls_block_reason }}</p>
+  <table class="table align-middle ftable ft-pairs">
+    <tbody>
+      <tr><th scope="row">Screen time</th><td>{% if controls.screen_time %}On{% else %}Off{% endif %}</td></tr>
+      <tr><th scope="row">Websites visited</th><td>{% if controls.web_activity %}On{% else %}Off{% endif %}</td></tr>
+      <tr><th scope="row">Location</th><td>{% if controls.location %}On{% else %}Off{% endif %}</td></tr>
+      {% if device.can_block %}
+      <tr><th scope="row">Adult websites</th><td>{% if controls.block_adult %}Blocked{% else %}Not blocked{% endif %}</td></tr>
+      <tr><th scope="row">SafeSearch</th><td>{% if controls.safe_search %}On{% else %}Off{% endif %}</td></tr>
+      {% if controls.blocked_domains %}<tr><th scope="row">Also blocked</th><td>{{ controls.blocked_domains.split|length }} site{{ controls.blocked_domains.split|length|pluralize }}</td></tr>{% endif %}
+      {% else %}<tr><th scope="row">Blocking</th><td>Needs the administrator install</td></tr>{% endif %}
+    </tbody>
+  </table>
   {% endif %}
 </section>
 {% endif %}
 
-{% if not SEES_ACTIVITY %}
-<section class="card loc-hint" aria-labelledby="private-title">
-  <span class="map-empty-icon">{% icon "lock" 20 %}</span>
-  <div class="min-w-0 flex-grow-1">
-    <h2 class="loc-hint-title" id="private-title">Location and activity are private</h2>
-    <p class="small text-body-secondary mb-0">Your role shows this device's health. Only the people who manage this account see where it is, its screen time and websites.</p>
+<section class="card ftable-card ploc" aria-labelledby="about-title">
+  <div class="ploc-head">
+    <h2 class="section-title" id="about-title">About this device</h2>
+    {% if perms.devices.delete_device %}<a class="ft-action text-critical flex-none" href="{% url 'devices:delete' device.pk %}">Remove device</a>{% endif %}
   </div>
-</section>
-{% elif device.has_location %}
-<section class="card loc-card" aria-labelledby="where-title">
-  <div class="map-card-head">
-    <div class="min-w-0">
-      <h2 class="card-title-lg" id="where-title">{% icon "map-pin" 17 %} Last location</h2>
-      <p class="map-card-sub">{{ device.location_at|ago }} · {{ device.location_at|date:"D j M, H:i" }}{% if device.location_accuracy_m is not None %}{% if device.location_accuracy_m >= 25000 %} · town only, from its internet address (<a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP location by DB-IP</a>){% else %} · within {{ device.location_accuracy_m }} m{% endif %}{% endif %}</p>
-    </div>
-    <a class="btn btn-sm btn-outline-secondary flex-none" href="https://www.google.com/maps/search/?api=1&amp;query={{ device.latitude }},{{ device.longitude }}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
-  </div>
-  <div class="loc-split">
-    <div class="loc-map">
-      {% if map %}
-        {% with initials=device.person.initials|default:"•" tone=device.person_id|avatar_tone %}
-        {% include "devices/_map.html" with m=map label="Map of "|add:device.name|add:"'s last location" href=device|map_link %}
-        {% endwith %}
-      {% else %}
-        <div class="map-empty"><div><div class="fw-semibold num">{{ device.latitude }}, {{ device.longitude }}</div><a href="{{ device|map_link }}" target="_blank" rel="noopener noreferrer">Open map ↗</a></div></div>
-      {% endif %}
-    </div>
-    <div class="loc-places">
-      <h3 class="side-title d-flex justify-content-between">Location history <span class="fw-normal text-transform-none">{{ DEVICE_LOCATION_DAYS|default:30 }} days</span></h3>
-      <ol class="timeline" role="list">
-        {% for loc in locations %}
-        {% ifchanged loc.recorded_at|date:"Ymd" %}<li class="timeline-day">{% if loc.recorded_at|date:"Ymd" == now_ymd %}Today{% else %}{{ loc.recorded_at|date:"l j F" }}{% endif %}</li>{% endifchanged %}
-        <li class="timeline-item">
-          <span class="timeline-time">{{ loc.recorded_at|date:"H:i" }}</span>
-          <span class="timeline-mark" aria-hidden="true"></span>
-          <span class="min-w-0 flex-grow-1"><span class="num d-block text-truncate">{{ loc.latitude|floatformat:5 }}, {{ loc.longitude|floatformat:5 }}</span>
-            <span class="place-meta">{{ loc.get_source_display }}{% if loc.accuracy_m is not None %} · ±{{ loc.accuracy_m }} m{% endif %}</span></span>
-          <a class="place-map" href="{{ loc|map_link }}" target="_blank" rel="noopener noreferrer" aria-label="Open {{ loc.recorded_at|date:'H:i' }} on a map (new tab)">{% icon "map-pin" 15 %}</a>
-        </li>
-        {% empty %}<li class="small text-body-secondary">Only the latest location so far.</li>
-        {% endfor %}
-      </ol>
-    </div>
-  </div>
-</section>
-{% elif device.is_phone %}
-<section class="card loc-hint" aria-labelledby="where-title">
-  <span class="map-empty-icon">{% icon "map-pin" 20 %}</span>
-  <div class="min-w-0 flex-grow-1">
-    <h2 class="loc-hint-title" id="where-title">No location yet</h2>
-    <p class="small text-body-secondary mb-0">It appears after the next check-in, once location access is allowed for {{ SITE_NAME }} on the {{ device.get_platform_display }}.</p>
-  </div>
-</section>
-{% endif %}
-
-<section class="card about-card" aria-labelledby="about-title">
-  <div class="dlist-head"><h2 class="card-title-lg mb-0" id="about-title">About this device</h2></div>
-  <dl class="about-grid">
-    <div><dt>Type</dt><dd>{{ device.get_platform_display }}{% if not device.is_phone %} · computer{% endif %}</dd></div>
-    <div><dt>Model</dt><dd>{{ device.model|default:"—" }}</dd></div>
-    <div><dt>System</dt><dd>{{ device.os_version|default:"—" }}</dd></div>
-    {% if device.memory_total %}<div><dt>Memory</dt><dd>{{ device.memory_total|filesizeformat }}</dd></div>{% endif %}
-    <div><dt>Name on device</dt><dd class="text-truncate" title="{{ device.hostname }}">{{ device.hostname|default:"—" }}</dd></div>
-    {% if ACCOUNT.kind != "solo" %}<div><dt>Belongs to</dt><dd>{% if device.person %}<a href="{% url 'tenants:person_detail' device.person.pk %}">{{ device.person.name }}</a>{% else %}Shared{% endif %}</dd></div>{% else %}<div><dt>Checks in</dt><dd>Every {{ device.checkin_seconds|every }}</dd></div>{% endif %}
-    <div><dt>Paired</dt><dd>{% if device.paired_at %}{{ device.paired_at|date:"j M Y, H:i" }}{% else %}Not yet{% endif %}</dd></div>
-    <div><dt>App</dt><dd>{{ device.app_version|default:"—" }}</dd></div>
-    {% if SEES_ACTIVITY %}<div><dt>Last address</dt><dd class="num">{{ device.last_ip|default:"—" }}</dd></div>{% endif %}
-  </dl>
-  {% if perms.devices.delete_device %}
-  <div class="dlist-foot justify-content-between">
-    <span class="small text-body-secondary">Removing it stops reporting at once and deletes its location and health history.</span>
-    <a class="btn btn-sm btn-outline-danger" href="{% url 'devices:delete' device.pk %}">{% icon "trash" 14 %} Remove device</a>
-  </div>
-  {% endif %}
+  <table class="table align-middle ftable ft-pairs">
+    <tbody>
+      {% if ACCOUNT.kind != "solo" %}<tr><th scope="row">Belongs to</th><td>{% if device.person %}<a href="{% url 'tenants:person_detail' device.person.pk %}">{{ device.person.name }}</a>{% else %}Shared{% endif %}</td></tr>{% endif %}
+      {% if device.model %}<tr><th scope="row">Model</th><td>{{ device.model }}</td></tr>{% endif %}
+      {% if device.os_version %}<tr><th scope="row">System</th><td>{{ device.os_version }}</td></tr>{% endif %}
+      {% if device.hostname %}<tr><th scope="row">Name on device</th><td>{{ device.hostname }}</td></tr>{% endif %}
+      <tr><th scope="row">Paired</th><td>{% if device.paired_at %}{{ device.paired_at|date:"j M Y, H:i" }}{% else %}Not yet{% endif %}</td></tr>
+      {% if device.app_version %}<tr><th scope="row">App version</th><td>{{ device.app_version }}</td></tr>{% endif %}
+      {% if SEES_ACTIVITY and device.last_ip %}<tr><th scope="row">Last address</th><td>{{ device.last_ip }}</td></tr>{% endif %}
+    </tbody>
+  </table>
 </section>
 {% endblock %}

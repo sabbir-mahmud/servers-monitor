@@ -316,7 +316,10 @@ def test_admin_adds_telegram_channel_secret_never_echoed(client, admin_user):
     assert c.telegram_token == "123:SECRET" and c.repeat_minutes == 30
     edit = client.get(reverse("alerts:channel_update", args=[c.pk])).content.decode()
     assert "123:SECRET" not in edit
-    assert "123:SECRET" not in client.get(reverse("alerts:channels")).content.decode()
+    page = client.get(reverse("alerts:channels")).content.decode()
+    assert "123:SECRET" not in page and "Nothing sent yet" in page and "Recent messages" not in page
+    assert page.count(reverse("alerts:channel_create")) == 1  # one Add channel button
+    assert reverse("alerts:channel_delete", args=[c.pk]) in edit
     # Blank token on edit keeps the saved one.
     client.post(
         reverse("alerts:channel_update", args=[c.pk]),

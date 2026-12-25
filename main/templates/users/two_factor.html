@@ -2,57 +2,55 @@
 {% load monitor %}
 {% block title %}Two-factor sign-in{% endblock %}
 {% block content %}
+<a class="back-link" href="{% url 'settings' %}">{% icon "arrow-left" 15 %} Settings</a>
 <div class="page-head"><div>
-  <a class="back-link" href="{% url 'account' %}">{% icon "arrow-left" 15 %} My account</a>
   <h1 class="page-title">Two-factor sign-in</h1>
-  <p class="page-sub">A code from your phone on top of your password, so a leaked password alone can't reach your servers.</p>
+  <p class="page-sub">{% if required and not enabled %}Your role needs this. Set it up to continue.{% else %}A code from your phone on top of your password, so a leaked password isn't enough.{% endif %}</p>
 </div></div>
-
-{% if required and not enabled %}<div class="alert alert-warning" role="status">{% icon "shield" %}<div><b>Administrators must use two-factor sign-in.</b> Set it up to continue using the dashboard.</div></div>{% endif %}
-{% if error %}<div class="alert alert-danger" role="alert">{% icon "alert" %}<div>{{ error }}</div></div>{% endif %}
 
 {% if codes %}
-<div class="card mb-3"><div class="card-header">{% icon "key" 17 %} Your recovery codes</div><div class="card-body">
-  <div class="alert alert-warning" role="status">{% icon "alert" %}<div><b>Save these now; they won't be shown again.</b> Each one works once if you lose your phone.</div></div>
-  <pre class="recovery-codes" id="recovery-codes">{% for c in codes %}{{ c }}
-{% endfor %}</pre>
-  <button type="button" class="btn btn-sm btn-outline-secondary" data-copy="#recovery-codes">{% icon "copy" %} <span data-copy-label>Copy all</span></button>
-  <a class="btn btn-sm btn-primary ms-2" href="{% url 'home' %}">I've saved them</a>
-</div></div>
-{% endif %}
-
-{% if not enabled %}
-<div class="card"><div class="card-header">{% icon "shield" 17 %} Set up your authenticator</div><div class="card-body">
-  <div class="totp-setup">
-    <div class="totp-qr" aria-label="QR code for your authenticator app">{{ qr|safe }}</div>
-    <ol class="totp-steps">
-      <li>Open an authenticator app (1Password, Google Authenticator, Authy, Bitwarden…).</li>
-      <li>Scan the code, or enter this key: <code class="text-break" id="totp-secret">{{ secret }}</code>
-        <button type="button" class="btn btn-sm btn-link p-0" data-copy="#totp-secret"><span data-copy-label>Copy</span></button></li>
-      <li>Enter the 6-digit code it shows:
-        <form method="post" class="d-flex gap-2 mt-2" novalidate>{% csrf_token %}<input type="hidden" name="action" value="confirm">
-          <input class="form-control otp-input" name="code" inputmode="numeric" autocomplete="one-time-code" required placeholder="123 456" maxlength="8" aria-label="Code">
-          <button class="btn btn-primary">Turn on</button>
-        </form></li>
-    </ol>
+<section class="card ftable-card" aria-labelledby="codes-title">
+  <div class="ploc-head set-head"><h2 class="section-title" id="codes-title">Your recovery codes</h2></div>
+  <div class="set-row"><span class="set-name">Save these now</span>
+    <div class="set-control">They won't be shown again. Each one signs you in once if you lose your phone.
+      <pre class="recovery-codes" id="recovery-codes">{% for c in codes %}{{ c }}
+{% endfor %}</pre></div>
   </div>
-</div></div>
+  <div class="form-actions">
+    <button type="button" class="btn btn-outline-secondary" data-copy="#recovery-codes"><span data-copy-label>Copy all</span></button>
+    <a class="btn btn-primary" href="{% url 'home' %}">I've saved them</a>
+  </div>
+</section>
+{% elif not enabled %}
+<form method="post" class="card ftable-card" novalidate aria-labelledby="setup-title">{% csrf_token %}<input type="hidden" name="action" value="confirm">
+  <div class="ploc-head set-head"><h2 class="section-title" id="setup-title">Set up your authenticator</h2></div>
+  <div class="set-row"><span class="set-name">1. Scan</span>
+    <div class="set-control">Scan this with an authenticator app, such as Google Authenticator or 1Password.
+      <div class="totp-qr" role="img" aria-label="QR code for your authenticator app">{{ qr|safe }}</div>
+      <div class="form-text">Can't scan? Enter this key: <code class="text-break" id="totp-secret">{{ secret }}</code>
+        <button type="button" class="btn btn-sm btn-link p-0" data-copy="#totp-secret"><span data-copy-label>Copy</span></button></div>
+    </div>
+  </div>
+  <div class="set-row"><label class="set-name" for="id_code">2. Enter the code</label>
+    <div class="set-control"><input class="form-control otp-input" id="id_code" name="code" inputmode="numeric" autocomplete="one-time-code" required placeholder="123 456" maxlength="8">
+      {% if error %}<div class="field-error" role="alert">{{ error }}</div>{% else %}<div class="form-text">The 6 digits the app shows now.</div>{% endif %}
+    </div>
+  </div>
+  <div class="form-actions"><button class="btn btn-primary">Turn on</button></div>
+</form>
 {% else %}
-<div class="row g-3">
-  <div class="col-12 col-xl-6"><div class="card h-100"><div class="card-header">{% icon "check" 17 %} Two-factor is on</div><div class="card-body">
-    <p class="mb-2">You'll be asked for a code each time you sign in.</p>
-    <p class="text-body-secondary small mb-0">Recovery codes left: <b>{{ remaining }}</b>{% if remaining < 3 %} · <span class="text-critical">generate new ones</span>{% endif %}</p>
-  </div></div></div>
-  <div class="col-12 col-xl-6"><div class="card h-100"><div class="card-header">{% icon "key" 17 %} Manage</div><div class="card-body">
-    <form method="post" class="form-section" novalidate>{% csrf_token %}
-      <div><label class="form-label" for="id_password">Password</label><input class="form-control" type="password" id="id_password" name="password" autocomplete="current-password" required></div>
-      <div><label class="form-label" for="id_code">Current code</label><input class="form-control otp-input" id="id_code" name="code" inputmode="numeric" autocomplete="one-time-code" required></div>
-      <div class="d-flex flex-wrap gap-2">
-        <button class="btn btn-outline-secondary" name="action" value="regenerate">New recovery codes</button>
-        <button class="btn btn-outline-danger" name="action" value="disable">{% if required %}Reset authenticator{% else %}Turn off{% endif %}</button>
-      </div>
-    </form>
-  </div></div></div>
-</div>
+<form method="post" class="card ftable-card" novalidate aria-label="Two-factor sign-in">{% csrf_token %}
+  <div class="set-row"><span class="set-name">Status</span><div class="set-control"><span class="child-status status-good"><span class="status-dot" aria-hidden="true"></span>On</span></div></div>
+  <div class="set-row"><span class="set-name">Recovery codes</span><div class="set-control">{{ remaining }} left{% if remaining < 3 %}<div class="form-text text-critical">Make new ones before you run out.</div>{% endif %}</div></div>
+  <div class="ploc-head set-head"><h2 class="section-title">Make a change</h2></div>
+  <div class="set-row"><label class="set-name" for="id_password">Password</label><div class="set-control"><input class="form-control" type="password" id="id_password" name="password" autocomplete="current-password" required></div></div>
+  <div class="set-row"><label class="set-name" for="id_code">Current code</label>
+    <div class="set-control"><input class="form-control otp-input" id="id_code" name="code" inputmode="numeric" autocomplete="one-time-code" required>
+      {% if error %}<div class="field-error" role="alert">{{ error }}</div>{% endif %}</div></div>
+  <div class="form-actions">
+    <button class="btn btn-outline-secondary" name="action" value="regenerate">New recovery codes</button>
+    <button class="btn btn-outline-danger" name="action" value="disable">{% if required %}Reset authenticator{% else %}Turn off{% endif %}</button>
+  </div>
+</form>
 {% endif %}
 {% endblock %}

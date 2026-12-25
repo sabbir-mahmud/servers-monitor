@@ -21,6 +21,7 @@ LABELS = {
     "person.create": "Added a person",
     "person.delete": "Removed a person",
     "person.update": "Changed a person",
+    # Places were removed; entries from before stay readable.
     "place.create": "Added a place",
     "place.delete": "Removed a place",
     "place.update": "Changed a place",
@@ -52,4 +53,4 @@ def details(data: dict) -> str:
             value = ", ".join(str(v).replace("_", " ") for v in value)
         name = NAMES.get(key) or key.replace("_", " ").capitalize()
         parts.append(f"{name}: {value}")
-    return " · ".join(parts)
+    return "; ".join(parts)

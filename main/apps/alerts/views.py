@@ -6,11 +6,13 @@ from django.shortcuts import redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.functional import cached_property
+from django.utils.text import get_text_list
 from django.views import View
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
 from apps.audit.services import record
 from apps.core.mixins import HtmxTemplateMixin, StaffViewMixin
+from apps.core.templatetags.monitor import every
 from apps.core.utils import safe_next
 from apps.tenants.models import Person
 from apps.tenants.permissions import can_see_activity
@@ -50,7 +52,7 @@ class AlertListView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, ListV
 
     def get_queryset(self):
         sees_activity = can_see_activity(self.request)
-        qs = super().get_queryset().visible(sees_activity)
+        qs = super().get_queryset()
         qs = qs.select_related("server", "monitor", "device__person", "acknowledged_by")
         state = self.request.GET.get("state", "open")
         if state == "open":
@@ -85,7 +87,7 @@ class AlertAcknowledgeView(StaffViewMixin, View):
     def post(self, request, pk):
         alert = get_scoped_or_404(
             request,
-            Alert.objects.visible(can_see_activity(request)).select_related("server"),
+            Alert.objects.select_related("server"),
             pk=pk,
         )
         if alert.acknowledged_at is None:
@@ -108,7 +110,38 @@ class ChannelListView(StaffViewMixin, AccountScopedMixin, ListView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["deliveries"] = scoped(self.request, Delivery).select_related("channel", "alert")[:30]
+        for channel in ctx["channels"]:
+            channel.extras = self._extras(channel)
         return ctx
+
+    def _extras(self, channel) -> str:
+        """The rest of what a channel sends, in words: "Servers and devices, weekly report"."""
+        parts = []
+        if self.request.account.kind != Kind.FAMILY:  # a family's alerts are all from devices
+            sources = [
+                label
+                for on, label in (
+                    (channel.include_servers, "servers"),
+                    (channel.include_apps, "applications"),
+                    (channel.include_devices, "devices"),
+                )
+                if on
+            ]
+            parts += [get_text_list(sources, "and")] if sources else []
+            parts += (
+                [f"only {get_text_list(channel.environments, 'and')}"]
+                if channel.environments
+                else []
+            )
+        parts += ["also when resolved"] if channel.notify_resolved else []
+        parts += (
+            [f"reminders every {every(channel.repeat_minutes * 60)}"]
+            if channel.repeat_minutes
+            else []
+        )
+        parts += ["weekly report"] if channel.weekly_report else []
+        text = ", ".join(parts)
+        return text[:1].upper() + text[1:]
 
 
 class _ChannelFormMixin:

@@ -79,7 +79,7 @@ def test_child_card_lists_devices_with_their_state(client, parent, sara):
     assert "Sara&#x27;s phone" in page and "Waiting to pair" in page
     pair_phone(device, code)
     page = client.get(reverse("tenants:people")).content.decode()
-    assert "All devices online" in page
+    assert "</span>Online</span>" in page and "Waiting to pair" not in page
 
 
 def test_device_names_are_unique_per_account(client, parent, sara):
@@ -353,11 +353,34 @@ def test_people_page_sums_up_each_child(client, parent, family, sara):
     Person.objects.create(account=family, kind="child", name="Zayn")
     client.force_login(parent)
     page = client.get(reverse("tenants:people")).content.decode()
-    assert "2 devices need a look" in page and 'class="prow is-critical"' in page
-    assert 'class="batt is-low"' in page and "openstreetmap.org/?mlat=23.780000" in page
-    assert '1<span class="statbar-of"> / 2</span>' in page
+    assert "2 need a look" in page
+    assert ">Location<" in page and "openstreetmap.org/?mlat=23.780000" in page
+    assert ">Family PC</a>" in page and ">Sara&#x27;s iPhone</a>" in page  # which ones, by name
     # A child with nothing yet gets a one-click "Add device" for them.
     assert f"?person={Person.objects.get(name='Zayn').pk}" in page
+
+
+def test_people_page_is_one_table_with_each_status(client, parent, family, sara):
+    client.force_login(parent)
+    now, url = timezone.now(), reverse("tenants:people")
+
+    def page():
+        return client.get(url).content.decode()
+
+    phone = Device.objects.create(account=family, person=sara, platform="android", name="Pixel")
+    Device.objects.create(account=family, platform="ios", name="Family iPad")
+    html = page()
+    assert "Waiting to pair" in html
+    assert html.index(">Pixel<") < html.index("Shared devices") < html.index(">Family iPad<")
+    assert html.count(reverse("tenants:person_create")) == 1  # one Add person button
+    Device.objects.filter(pk=phone.pk).update(token_hash="t1", last_seen_at=now, battery_percent=7)
+    assert "Battery low" in page()
+    Device.objects.filter(pk=phone.pk).update(last_seen_at=now - timedelta(days=3))
+    html = page()  # said in the row, not in an alert above the table
+    assert "</span>Offline</span>" in html and "alert-line" not in html
+    Device.objects.create(account=family, person=sara, platform="macos", name="Sara's Mac",
+                          token_hash="t9", last_seen_at=now)  # fmt: skip
+    assert "1 of 2 online" in page()  # not "Offline": her other device is on
 
 
 def test_parents_are_not_told_about_the_server_relay(client, parent, viewer, monkeypatch):
@@ -404,11 +427,11 @@ def test_child_page_shows_map_recent_places_and_devices(client, parent, paired, 
     phone.checkin({"location": {"lat": 23.7812, "lon": 90.4074, "accuracy": 20},
                    "battery": {"percent": 9, "charging": False}})  # fmt: skip
     page = client.get(reverse("tenants:person_detail", args=[sara.pk])).content.decode()
-    assert "Where Sara was last" in page and 'class="map-tile"' in page
+    assert 'id="where-title">Location</h2>' in page and 'class="map-tile"' in page
     assert "23.7812, 90.4074" in page  # recent places
-    assert "Sara&#x27;s phone: battery low" in page  # status line
+    assert "</span>Battery low</span>" in page and "9%" in page  # in the device's row
     assert "Add another" not in page and "Full history" in page  # adding is in the header menu
-    assert 'class="alert-line is-warning"' in page  # low battery is called out up top
+    assert "alert-line" not in page and "statbar" not in page  # just the tables
 
 
 def test_device_page_shows_timeline_and_vitals(client, paired):
@@ -416,9 +439,15 @@ def test_device_page_shows_timeline_and_vitals(client, paired):
     for lat in (23.780, 23.781):  # ~110 m apart: both on the street-level map
         phone.checkin({"location": {"lat": lat, "lon": 90.4}, "battery": {"percent": 9}})
     page = client.get(reverse("devices:detail", args=[device.pk])).content.decode()
-    assert "Today" in page and page.count('class="timeline-item"') == 2
-    assert 'class="map-trail"' in page and "Battery at 9%" in page
-    assert 'aria-valuenow="9"' in page
+    assert "Today" in page and page.count('class="loc-row"') == 2
+    assert 'class="map-trail"' in page and '<td class="text-critical">9%</td>' in page
+    assert "alert-line" not in page and "statbar" not in page and "Show older" not in page
+    for n in range(6):
+        DeviceLocation.objects.create(device=device, recorded_at=timezone.now() - timedelta(days=1),
+                                      latitude=23.7 + n / 100, longitude=90.4)  # fmt: skip
+    page = client.get(reverse("devices:detail", args=[device.pk])).content.decode()
+    assert page.count('class="loc-row"') == 8 and "Show older" in page
+    assert page.count("<tbody") == page.count("</tbody>")
 
 
 def test_maps_can_be_turned_off(client, paired, settings):
@@ -435,7 +464,7 @@ def test_computers_without_location_skip_the_history_card(client, parent, sara):
     pair_computer(device, code).checkin({})
     page = client.get(reverse("devices:detail", args=[device.pk])).content.decode()
     # No location section at all for a computer: nothing to show and nothing to do.
-    assert "Location history" not in page and "No location yet" not in page
+    assert "where-title" not in page and "Not shared yet" not in page
     assert "About this device" in page and "Remove device" in page
 
 
@@ -461,15 +490,14 @@ def test_people_list_searches_and_puts_problems_first(client, parent, family, pa
     assert "Nobody matches" in page
 
 
-def test_child_with_only_a_computer_gets_a_short_location_hint(client, parent, sara):
+def test_child_with_only_a_computer_has_no_location_section(client, parent, sara):
     client.force_login(parent)
     device, code = add_device(client, sara, platform="macos", name="Sara's Mac")
     pair_computer(device, code).checkin({"battery": {"percent": 70}})
     page = client.get(reverse("tenants:person_detail", args=[sara.pk])).content.decode()
-    assert "map-tile" not in page and "Where Sara was last" not in page
-    assert "Computers don&#x27;t share it" in page or "Computers don't share it" in page
+    assert "map-tile" not in page and "where-title" not in page
     assert f"?person={sara.pk}&amp;platform=ios" in page  # offer to add a phone
-    assert "Not on computers" in page and "alert-line" not in page
+    assert "70%" in page and "alert-line" not in page
 
 
 def test_a_family_can_add_a_wife_but_not_staff(client, parent, family):

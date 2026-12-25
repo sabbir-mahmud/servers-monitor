@@ -15,7 +15,6 @@ Last checked against the code and competitors: 25 December 2026.
 - [Alerts and notifications](#alerts-and-notifications)
 - [Computers (Windows, Mac, Linux)](#computers-windows-mac-linux)
 - [Phones (Android, iPhone)](#phones-android-iphone)
-- [Places](#places)
 - [How each kind of machine connects](#how-each-kind-of-machine-connects)
 - [Web app](#web-app)
 - [Running the dashboard](#running-the-dashboard)
@@ -41,6 +40,8 @@ Last checked against the code and competitors: 25 December 2026.
   family) with their age, or a company's staff, with or without a login. Each can have
   several devices. The age goes up by itself, a year after it was typed.
 - **Shared devices** belong to the whole family rather than one person.
+- **People page:** one table of people with their devices, status and last seen, then the
+  shared devices.
 - **For parents:** alerts filter by person or shared devices, notification settings leave
   out servers and applications, and the audit log is in plain words.
 - **Joining:** by invitation. Inviting an address that already has a login asks that
@@ -52,8 +53,8 @@ Last checked against the code and competitors: 25 December 2026.
   - single sign-on (OIDC) with group-to-role mapping (`OIDC_ACCOUNT` picks the company
     account);
   - self-service or admin password resets.
-- **Account settings:** rename the account, see its owners, and switch or leave
-  accounts.
+- **Settings:** one page for your profile, password and two-factor, and for the account:
+  rename it, see its owners, and switch or leave accounts.
 
 See [security.md](security.md#accounts-and-the-web-ui) and
 [configuration.md](configuration.md#accounts).
@@ -133,7 +134,7 @@ See [architecture.md](architecture.md#application-health-checks).
   (forecast), service down, container stopped, running hot, application down, certificate
   expiring, domain expiring.
 - **Device alerts:** not reporting (after `DEVICE_OFFLINE_ALERT_HOURS`, 4 by default),
-  battery low and not charging (15 %, critical at 5 %), places, SOS and tampering. A
+  battery low and not charging (15 %, critical at 5 %), SOS and tampering. A
   channel chooses whether it gets them.
 - **No flapping:** alerts are deduplicated, with hysteresis.
 - **Channels:** Telegram, email, Slack, Discord, Microsoft Teams (webhook), ntfy, Gotify,
@@ -142,7 +143,7 @@ See [architecture.md](architecture.md#application-health-checks).
 - **Maintenance windows:** schedule one, or press **Mute** on a server or app. Alerts are
   still recorded, but nobody gets paged.
 - **Weekly report** on Sunday at 18:00 to each channel that wants it: screen time, top
-  apps and sites and arrivals per person, devices that went quiet, application uptime and
+  apps and sites per person, devices that went quiet, application uptime and
   server alerts, whichever the account has.
 
 See [architecture.md](architecture.md#alerts-and-notifications).
@@ -226,18 +227,6 @@ See [devices.md](devices.md).
 See [devices.md](devices.md#add-a-phone-android-or-iphone) and
 [phone-app/README.md](../phone-app/README.md).
 
-## Places
-
-- **Named places** (Home, School, the office): a point and a radius, set by typing
-  coordinates, pasting a Google Maps or OpenStreetMap link, or "where this device is now".
-- **Arrivals and departures:** "Sara arrived at School", "Sara left Home", sent once to
-  every channel that takes device alerts. For everyone, or only chosen people.
-- **Missed arrivals:** "Sara hasn't arrived at School (expected by 08:30)" on the days you
-  choose; it closes when she arrives.
-- **No false alarms:** coarse fixes (town-level) are ignored, a margin stops a fix on the
-  edge from flapping, and drawing a place around someone doesn't announce an arrival.
-- The **Places** page shows each place on a map and who's there now.
-
 ## How each kind of machine connects
 
 | Machine | Talks to | How |
@@ -299,7 +288,6 @@ code. The source of truth is `FEATURES_BY_KIND` in `main/apps/tenants/roles.py`.
 | People | ✓ | | ✓ |
 | Computers and phones | ✓ | ✓ (your own) | ✓ |
 | Screen time, websites, blocking | ✓ (children) | ✓ (your own) | ✓ (staff) |
-| Places (in the sidebar) | ✓ | | ✓ |
 | Servers, automations, deploys, terminal | | ✓ | ✓ |
 | Application monitors, status pages | | ✓ | ✓ |
 | Alerts, notifications, weekly report | ✓ | ✓ | ✓ |
@@ -309,7 +297,7 @@ code. The source of truth is `FEATURES_BY_KIND` in `main/apps/tenants/roles.py`.
 
 ### Who sees private activity
 
-Location, places, screen time and websites are for an account's **Owner, Admin and
+Location, screen time and websites are for an account's **Owner, Admin and
 Guardian** only. Operators, Viewers and superusers without one of those roles see a device's
 health, and each look at someone's activity is audited. See
 [security.md](security.md#accounts-and-the-web-ui).
@@ -329,8 +317,8 @@ health, and each look at someone's activity is audited. See
 
 | Feature | NexGuard | Qustodio | Google Family Link |
 |---|:-:|:-:|:-:|
-| Location, arrival and departure alerts | ✓ | ✓ | ✓ |
-| "Hasn't arrived by 08:30" alert | ✓ | ? | ? |
+| Location | ✓ | ✓ | ✓ |
+| Arrival and departure alerts | ✗ | ✓ | ✓ |
 | Screen time by app | ◐ not iPhone; Linux total only | ✓ | ✓ |
 | **Daily time limit** | ✗ | ✓ | ✓ |
 | **Per-app limit or block** | ✗ | ✓ | ✓ |

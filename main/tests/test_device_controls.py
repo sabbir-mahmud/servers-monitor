@@ -300,9 +300,11 @@ def test_parent_turns_controls_on_and_sees_activity(client, mac):
     assert AuditLog.objects.filter(action="device.controls").exists()
 
     pc.send({**AGENT, "activity": batch(
-        screen=[{"day": today(), "user": "sara", "app": "Minecraft", "seconds": 5400}],
+        screen=[{"day": today(), "user": "sara", "app": "Minecraft", "seconds": 5400},
+                {"day": today(), "user": "sara", "app": "Word", "seconds": 60}],
         web=[{"day": today(), "user": "sara", "browser": "Chrome", "domain": "wikipedia.org",
               "visits": 7, "seconds": 900}])})  # fmt: skip
+    assert activity.summary(device, timezone.localdate())["users"] == ["sara"]  # once, not per app
     page = client.get(reverse("devices:detail", args=[device.pk])).content.decode()
     assert "Minecraft" in page and "1h 30m" in page and "wikipedia.org" in page
     assert "Blocked" in page and "2 sites" in page

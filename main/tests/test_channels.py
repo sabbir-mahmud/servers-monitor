@@ -188,7 +188,8 @@ def test_email_kind_hidden_without_smtp(client, admin_user, settings):
     settings.EMAIL_ENABLED = False
     client.force_login(admin_user)
     page = client.get(reverse("alerts:channel_create")).content.decode()
-    assert "?kind=ntfy" in page and "?kind=email" not in page
+    assert '<option value="ntfy">' in page and '<option value="email">' not in page
+    assert '<option value="telegram" selected>' in page  # the type is a select, Telegram first
 
 
 def test_secrets_encrypted_at_rest():

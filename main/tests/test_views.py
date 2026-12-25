@@ -167,7 +167,7 @@ def test_banner_warns_when_relay_process_is_not_running(client, viewer, settings
     )
 
 
-def test_sidebar_is_one_flat_list_with_problem_badges(client, admin_user, viewer):
+def test_sidebar_has_no_collapsible_groups_and_shows_problem_badges(client, admin_user, viewer):
     from apps.fleet.models import Health
     from apps.monitors.models import Monitor, MonitorStatus
 

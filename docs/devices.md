@@ -103,8 +103,8 @@ keystrokes.
 
 ## Health
 
-The device page's **Health** card shows CPU, memory and GPU use right now, and charts of
-CPU, memory, GPU, battery and storage over 6 hours to 30 days. History is kept for
+The table at the top of the device page shows CPU, memory and GPU use right now, and
+**History** has charts of CPU, memory, GPU, battery and storage over 6 hours to 30 days. History is kept for
 `DEVICE_METRICS_DAYS` (30) and deleted with the device.
 
 | Reading | Mac | Linux | Windows |

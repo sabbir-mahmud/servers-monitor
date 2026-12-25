@@ -5,7 +5,7 @@ from apps.monitors.models import Monitor
 from apps.tenants.scoping import AccountFormMixin
 
 from .channels import KINDS
-from .models import Channel, ChannelKind, MaintenanceWindow
+from .models import Channel, ChannelKind, MaintenanceWindow, Severity
 
 REPEAT_CHOICES = [
     (0, "Never"),
@@ -33,12 +33,10 @@ class ChannelForm(AccountFormMixin, forms.ModelForm):
     environments = forms.MultipleChoiceField(
         choices=Environment.choices,
         required=False,
-        widget=forms.CheckboxSelectMultiple,
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "form-check-input"}),
         help_text="Leave all unticked to include every environment.",
     )
-    repeat_minutes = forms.TypedChoiceField(
-        choices=REPEAT_CHOICES, coerce=int, label="Remind while unacknowledged"
-    )
+    repeat_minutes = forms.TypedChoiceField(choices=REPEAT_CHOICES, coerce=int, label="Reminders")
 
     class Meta:
         model = Channel
@@ -61,12 +59,12 @@ class ChannelForm(AccountFormMixin, forms.ModelForm):
             "telegram_token": "Bot token",
             "telegram_chat_id": "Chat ID",
             "webhook_url": "Webhook URL",
-            "min_severity": "Minimum severity",
+            "min_severity": "Alerts",
             "include_servers": "Server alerts (offline, CPU, memory, disk, services)",
             "include_apps": "Application alerts (down, certificate expiring)",
-            "include_devices": "Device alerts (not reporting, battery, places, SOS, tampering)",
+            "include_devices": "Device alerts (not reporting, battery, SOS, tampering)",
             "weekly_report": "A weekly summary, Sundays at 18:00",
-            "notify_resolved": "Also send a message when an alert resolves",
+            "notify_resolved": "A message when an alert is resolved",
             "is_enabled": "Enabled",
         }
         widgets = {
@@ -90,13 +88,13 @@ class ChannelForm(AccountFormMixin, forms.ModelForm):
         if self.kind == ChannelKind.TELEGRAM:
             del self.fields["webhook_url"]
             self.fields["telegram_token"].help_text = (
-                "Create a bot with @BotFather in Telegram and paste its token."
+                "In Telegram, send /newbot to @BotFather and paste the token it gives you."
                 + (" Leave blank to keep the saved token." if editing else "")
             )
             self.fields[
                 "telegram_chat_id"
             ].help_text = (
-                "Send your bot any message (or add it to a group), then use Find my chats."
+                "Send your bot any message (or add it to a group), then press Find my chats."
             )
         else:
             del self.fields["telegram_token"]
@@ -139,7 +137,14 @@ class ChannelForm(AccountFormMixin, forms.ModelForm):
                 del self.fields[name]
             # A channel saved with these off would stay silent with no switch to turn on.
             self.instance.include_devices = True
-        self.fields["min_severity"].help_text = "Warning includes critical alerts too."
+        self.fields["min_severity"].choices = [
+            (Severity.WARNING, "All alerts"),
+            (Severity.CRITICAL, "Critical alerts only"),
+        ]
+        self.fields["repeat_minutes"].help_text = (
+            "Until someone acknowledges it or it's resolved."
+            + ("" if self.only_devices else " Never during maintenance.")
+        )
         _style(self)
 
     @property

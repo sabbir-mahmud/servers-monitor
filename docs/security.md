@@ -98,13 +98,13 @@ See [agent.md](agent.md#upgrading-and-re-keying).
   locks them out. See [configuration.md](configuration.md#single-sign-on).
 - **No API:** the dashboard has no REST API and no API tokens. Machines reach it only through
   the relay, with signed messages.
-- **Private activity:** location, places, screen time, websites, Wi-Fi names and network
+- **Private activity:** location, screen time, websites, Wi-Fi names and network
   addresses are shown only to an account's owners, admins and guardians. Operators, viewers
   and superusers without one of those roles see a device's health. An SOS reaches everyone
   on the account's Alerts page, without the location for those roles. Notification channels
   are set up by managers and carry the full message, so choose who is in them. Looking at
   someone's activity is audited (`activity.view`), once a day per viewer and person.
-- **Guardians** (a second parent) manage people, devices, places and alerts, and hold no
+- **Guardians** (a second parent) manage people, devices and alerts, and hold no
   server, automation or shell permission in any account type.
 - **Web hardening:** CSRF on every form, a Content Security Policy with nonce-only scripts,
   `X-Frame-Options: DENY`, no open redirects, and HTTPS with HSTS and secure cookies by default

@@ -20,81 +20,12 @@
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' data-sw="{% url 'service_worker' %}">
 {% if user.is_authenticated and not AUTH_PAGE %}
-{% with ns=request.resolver_match.app_name url_name=request.resolver_match.url_name %}
+<a class="skip-link" href="#main">Skip to content</a>
 <div class="shell">
-  <aside class="sidebar">
-    <div class="sidebar-top">
-      <a class="brand" href="{% url 'home' %}" aria-label="{{ SITE_NAME }} home">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2.75 4.75 5.6v5.65c0 4.45 3.02 8.42 7.25 9.9 4.23-1.48 7.25-5.45 7.25-9.9V5.6z" stroke-width="1.7" fill="rgb(255 255 255 / .14)"/>
-            <path d="M7.6 12.4h2.1l1.3-2.9 1.9 5.2 1.3-2.3h2.2" stroke-width="1.8"/>
-          </svg>
-        </span>
-        <span class="brand-text">
-          <span class="brand-name">{% if SITE_NAME == "NexGuard" %}Nex<span class="brand-accent">Guard</span>{% else %}{{ SITE_NAME }}{% endif %}</span>
-          <span class="brand-sub"><span class="text-truncate">{{ user.display_name }}</span></span>
-        </span>
-      </a>
-      <button class="icon-btn sidebar-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#sidenav" aria-controls="sidenav" aria-expanded="false" aria-label="Menu">{% icon "menu" 20 %}</button>
-    </div>
-
-    <div class="collapse d-lg-flex sidebar-body" id="sidenav">
-      <nav class="side-nav" aria-label="Main">
-        {% if perms.tenants.view_person %}
-        <a class="side-link {% if url_name == 'people' or 'person' in url_name or ns == 'devices' and 'place' not in url_name %}active{% endif %}" href="{% url 'tenants:people' %}" {% if url_name == 'people' %}aria-current="page"{% endif %}>{% icon "users" %}<span class="side-text">{{ ACCOUNT.people_label }}</span>
-          {% if NAV.people_attention %}<span class="nav-badge is-critical" title="{{ NAV.people_attention }} need a look">{{ NAV.people_attention }}</span>{% elif NAV.people %}<span class="nav-badge">{{ NAV.people }}</span>{% endif %}</a>
-        {% endif %}
-        {% if SEES_ACTIVITY and ACCOUNT.kind != "solo" %}<a class="side-link {% if 'place' in url_name %}active{% endif %}" href="{% url 'devices:places' %}" {% if 'place' in url_name %}aria-current="page"{% endif %}>{% icon "map-pin" %}<span class="side-text">Places</span></a>{% endif %}
-        {% if perms.fleet.view_server %}<a class="side-link {% if ns == 'fleet' and request.GET.kind != 'device' %}{% if request.GET.kind == 'server' or ACCOUNT.kind != 'solo' or url_name != 'dashboard' %}active{% endif %}{% endif %}" href="{% url 'fleet:dashboard' %}?kind=server" {% if ns == 'fleet' and request.GET.kind == 'server' %}aria-current="page"{% endif %}>{% icon "server" %}<span class="side-text">Servers</span>
-          {% if NAV.servers_offline %}<span class="nav-badge is-critical" title="{{ NAV.servers_offline }} offline">{{ NAV.servers_offline }}</span>{% elif NAV.servers %}<span class="nav-badge">{{ NAV.servers }}</span>{% endif %}</a>{% endif %}
-        {% if ACCOUNT.kind == 'solo' and perms.devices.view_device %}<a class="side-link {% if ns == 'fleet' and request.GET.kind == 'device' or ns == 'devices' and 'place' not in url_name %}active{% endif %}" href="{% url 'fleet:dashboard' %}?kind=device" {% if ns == 'fleet' and request.GET.kind == 'device' %}aria-current="page"{% endif %}>{% icon "laptop" %}<span class="side-text">Devices</span>
-          {% if NAV.devices %}<span class="nav-badge">{{ NAV.devices }}</span>{% endif %}</a>{% endif %}
-        {% if perms.monitors.view_monitor %}<a class="side-link {% if ns == 'monitors' %}active{% endif %}" href="{% url 'monitors:list' %}" {% if ns == 'monitors' %}aria-current="page"{% endif %}>{% icon "globe" %}<span class="side-text">Applications</span>
-          {% if NAV.apps_down %}<span class="nav-badge is-critical" title="{{ NAV.apps_down }} down">{{ NAV.apps_down }}</span>{% elif NAV.apps %}<span class="nav-badge">{{ NAV.apps }}</span>{% endif %}</a>{% endif %}
-        {% if perms.automations.view_automation %}<a class="side-link {% if ns == 'automations' or ns == 'operations' and 'ssh' not in url_name %}active{% endif %}" href="{% url 'automations:list' %}" {% if ns == 'automations' or ns == 'operations' and 'ssh' not in url_name %}aria-current="page"{% endif %}>{% icon "zap" %}<span class="side-text">Automations</span>
-          {% if NAV.runs_waiting %}<span class="nav-badge is-warning" title="{{ NAV.runs_waiting }} waiting for approval">{{ NAV.runs_waiting }}</span>{% endif %}</a>{% endif %}
-        {% if perms.operations.run_shell and ACCOUNT and ACCOUNT.kind != "family" %}<a class="side-link {% if url_name == 'ssh' %}active{% endif %}" href="{% url 'operations:ssh' %}" {% if url_name == 'ssh' %}aria-current="page"{% endif %}>{% icon "terminal" %}<span class="side-text">Terminal</span></a>{% endif %}
-        {% if perms.alerts.view_alert %}<a class="side-link {% if url_name == 'list' and ns == 'alerts' %}active{% endif %}" href="{% url 'alerts:list' %}" {% if url_name == 'list' and ns == 'alerts' %}aria-current="page"{% endif %}>{% icon "bell" %}<span class="side-text">Alerts</span>
-          {% if NAV.alerts %}<span class="nav-badge is-critical" title="{{ NAV.alerts }} open">{{ NAV.alerts }}</span>{% endif %}</a>{% endif %}
-        {% if perms.alerts.view_maintenancewindow %}<a class="side-link {% if 'maintenance' in url_name %}active{% endif %}" href="{% url 'alerts:maintenance' %}" {% if 'maintenance' in url_name %}aria-current="page"{% endif %}>{% icon "wrench" %}<span class="side-text">Maintenance</span>
-          {% if NAV.maintenance %}<span class="nav-badge is-info" title="{{ NAV.maintenance }} active">{{ NAV.maintenance }}</span>{% endif %}</a>{% endif %}
-        {% if perms.alerts.view_channel %}<a class="side-link {% if 'channel' in url_name %}active{% endif %}" href="{% url 'alerts:channels' %}" {% if 'channel' in url_name %}aria-current="page"{% endif %}>{% icon "send" %}<span class="side-text">Notifications</span></a>{% endif %}
-
-        {% if ACCOUNT %}
-        <hr class="side-sep" aria-hidden="true">
-        {% if perms.users.view_user %}<a class="side-link {% if ns == 'users' %}active{% endif %}" href="{% url 'users:list' %}" {% if ns == 'users' %}aria-current="page"{% endif %}>{% icon "user" %}<span class="side-text">Members</span></a>{% endif %}
-        {% if perms.audit.view_auditlog %}<a class="side-link {% if ns == 'audit' %}active{% endif %}" href="{% url 'audit:list' %}" {% if ns == 'audit' %}aria-current="page"{% endif %}>{% icon "shield" %}<span class="side-text">Audit log</span></a>{% endif %}
-        <a class="side-link {% if url_name == 'settings' %}active{% endif %}" href="{% url 'tenants:settings' %}" {% if url_name == 'settings' %}aria-current="page"{% endif %}>{% icon "wrench" %}<span class="side-text">Settings</span></a>
-        {% if user.is_superuser %}<a class="side-link {% if url_name == 'system' %}active{% endif %}" href="{% url 'system' %}" {% if url_name == 'system' %}aria-current="page"{% endif %}>{% icon "activity" %}<span class="side-text">System</span>{% if NAV.system_problem %}<span class="nav-dot" title="Needs attention"></span>{% endif %}</a>{% endif %}
-        {% endif %}
-      </nav>
-
-      <div class="sidebar-foot">
-        <section class="account-card" aria-label="You and appearance">
-          <div class="user-chip">
-            <a class="avatar" href="{% url 'account' %}" title="My account" aria-label="My account">{{ user.initials }}</a>
-            <a class="flex-grow-1 user-chip-link" style="min-width:0" href="{% url 'account' %}">
-              <div class="user-name">{{ user.display_name }}</div>
-              <div class="user-role">{% if MEMBERSHIP %}{{ MEMBERSHIP.role_label }}{% elif user.is_superuser %}Superuser{% else %}No account{% endif %}</div>
-            </a>
-            <button type="button" class="icon-btn" title="Log out" aria-label="Log out" data-bs-toggle="modal" data-bs-target="#logout-dialog">{% icon "logout" 17 %}</button>
-          </div>
-          <div class="account-card-tools">
-            <div class="segmented theme-switch" role="group" aria-label="Appearance">
-              <button type="button" data-theme-set="light" aria-pressed="false" title="Light">{% icon "sun" 15 %}<span class="visually-hidden">Light</span></button>
-              <button type="button" data-theme-set="system" aria-pressed="true" title="Match system">{% icon "monitor" 15 %}<span class="visually-hidden">System</span></button>
-              <button type="button" data-theme-set="dark" aria-pressed="false" title="Dark">{% icon "moon" 15 %}<span class="visually-hidden">Dark</span></button>
-            </div>
-            <button type="button" class="icon-btn install-btn" data-install-app hidden title="Install app" aria-label="Install app">{% icon "download" 16 %}</button>
-          </div>
-        </section>
-      </div>
-    </div>
-  </aside>
+  {% include "_sidebar.html" %}
 
   <div class="main-col">
-    <main class="content">
+    <main class="content" id="main" tabindex="-1">
       {% if INSECURE_TRANSPORT %}
         <div class="alert alert-warning" role="alert">{% icon "lock" %}
           <div><strong>This dashboard is served over plain HTTP.</strong> Sign-in cookies cross the network unencrypted, so anyone on it could take over a session. Put HTTPS in front (Caddy, <code>tailscale serve</code> or a Cloudflare Tunnel), then set <code>HTTPS=True</code>.</div>
@@ -116,7 +47,6 @@
     </main>
   </div>
 </div>
-{% endwith %}
 
 <div class="modal fade" id="logout-dialog" tabindex="-1" aria-labelledby="logout-title" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-sm">

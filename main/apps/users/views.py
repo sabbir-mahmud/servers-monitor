@@ -11,12 +11,13 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views import View
-from django.views.generic import FormView, ListView, TemplateView
+from django.views.generic import FormView, ListView
 
 from apps.audit.services import record
 from apps.core.mixins import StaffViewMixin
 from apps.core.utils import client_ip
 from apps.tenants import services as tenant_services
+from apps.tenants.forms import AccountSettingsForm
 from apps.tenants.models import Membership
 from apps.tenants.roles import ROLE_HELP, Kind, Role
 
@@ -118,7 +119,7 @@ class LoginVerifyView(View):
             left = twofactor.remaining_recovery_codes(user)
             messages.warning(
                 request,
-                f"Recovery code used: {left} left. Generate new ones in My account if that's low.",
+                f"Recovery code used: {left} left. Generate new ones in Settings if that's low.",
             )
         from apps.core.utils import url_is_safe
 
@@ -127,7 +128,7 @@ class LoginVerifyView(View):
 
 
 class TwoFactorView(LoginRequiredMixin, View):
-    """My account → Two-factor: set up, regenerate recovery codes, turn off."""
+    """Settings → Two-factor: set up, regenerate recovery codes, turn off."""
 
     template_name = "users/two_factor.html"
 
@@ -174,7 +175,7 @@ class TwoFactorView(LoginRequiredMixin, View):
             twofactor.disable(user)
             record(request, "user.2fa_disabled", target=user.get_username())
             messages.success(request, "Two-factor sign-in turned off.")
-            return redirect("account_2fa" if twofactor.is_required(user) else "account")
+            return redirect("account_2fa" if twofactor.is_required(user) else "settings")
         return redirect("account_2fa")
 
 
@@ -194,7 +195,7 @@ class ForgotPasswordView(FormView):
 
     def dispatch(self, request, *args, **kwargs):
         if request.user.is_authenticated:
-            return redirect("account")
+            return redirect("settings")
         return super().dispatch(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
@@ -364,54 +365,110 @@ class SignupView(FormView):
 # --------------------------------------------------------------------------- own account
 
 
-class AccountView(LoginRequiredMixin, TemplateView):
-    template_name = "users/account.html"
+class SettingsView(LoginRequiredMixin, View):
+    """Everything to set: your own login, and the account you're in. Also open to a login
+    that belongs to no account, which only has the first half."""
 
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx.setdefault("profile_form", ProfileForm(instance=self.request.user))
-        ctx.setdefault("password_form", styled(PasswordChangeForm(self.request.user)))
-        # Django focuses "old password" on load, which scrolls the page past everything above.
-        ctx["password_form"].fields["old_password"].widget.attrs.pop("autofocus", None)
-        role = accounts.role_of(self.request.user)
-        ctx["role"] = Role(role).label if role else None
-        ctx["role_help"] = ROLE_HELP.get(role, "")
-        ctx["has_2fa"] = twofactor.is_enabled(self.request.user)
-        ctx["memberships"] = Membership.objects.filter(user=self.request.user).select_related(
-            "account"
-        )
-        return ctx
+    template_name = "users/settings.html"
+
+    def _render(self, request, **forms):
+        user, account = request.user, request.account
+        password_form = forms.get("password_form") or styled(PasswordChangeForm(user))
+        # Django focuses "old password" on load, which scrolls past everything above.
+        fields = password_form.fields
+        fields["old_password"].widget.attrs.pop("autofocus", None)
+        fields["old_password"].label = "Current password"
+        fields["new_password1"].help_text = "At least 10 characters, not all numbers or too common."
+        fields["new_password2"].label, fields["new_password2"].help_text = "Repeat it", ""
+        ctx = {
+            "profile_form": forms.get("profile_form") or ProfileForm(instance=user),
+            "password_form": password_form,
+            "has_2fa": twofactor.is_enabled(user),
+            "can_create": settings.ALLOW_SIGNUP or user.is_superuser,
+        }
+        if account is not None:
+            ctx.update(
+                account_form=forms.get("account_form")
+                or (
+                    AccountSettingsForm(instance=account)
+                    if user.has_perm("tenants.change_account")
+                    else None
+                ),
+                owners=accounts.owners(account).select_related("user"),
+                is_last_owner=accounts.is_last_owner(request.membership),
+            )
+        return render(request, self.template_name, ctx)
+
+    def get(self, request):
+        return self._render(request)
 
     def post(self, request):
+        action = request.POST.get("action")
+        if action == "profile":
+            return self._profile(request)
+        if action == "password":
+            return self._password(request)
+        if request.account is not None and action == "account":
+            return self._account(request)
+        if request.account is not None and action == "leave":
+            return self._leave(request)
+        raise Http404
+
+    def _profile(self, request):
         user = request.user
-        if "change_password" in request.POST:
-            form = styled(PasswordChangeForm(user, request.POST))
-            if form.is_valid():
-                form.save()
-                # Keep this session; every other session of this user is signed out.
-                update_session_auth_hash(request, form.user)
-                record(request, "auth.password_change", target=user.get_username())
-                messages.success(request, "Password changed. Other devices have been signed out.")
-                return redirect("account")
-            return self.render_to_response(self.get_context_data(password_form=form))
         form = ProfileForm(request.POST, instance=user)
-        if form.is_valid():
-            old_email = form.original_email
-            form.save()
-            record(
-                request, "user.profile_update", target=user.get_username(), fields=form.changed_data
+        if not form.is_valid():
+            user.refresh_from_db(fields=form.Meta.fields)  # the page still shows who they are
+            return self._render(request, profile_form=form)
+        old_email = form.original_email
+        form.save()
+        record(request, "user.profile_update", target=user.get_username(), fields=form.changed_data)
+        if "email" in form.changed_data and old_email and settings.EMAIL_ENABLED:
+            # Tell the previous address, so a hijacked account doesn't change hands quietly.
+            accounts.send_async(
+                "your email address was changed",
+                "email_changed",
+                {"user": user, "new_email": user.email},
+                old_email,
             )
-            if "email" in form.changed_data and old_email and settings.EMAIL_ENABLED:
-                # Tell the previous address, so a hijacked account doesn't change hands quietly.
-                accounts.send_async(
-                    "your email address was changed",
-                    "email_changed",
-                    {"user": user, "new_email": user.email},
-                    old_email,
-                )
-            messages.success(request, "Profile saved.")
-            return redirect("account")
-        return self.render_to_response(self.get_context_data(profile_form=form))
+        messages.success(request, "Profile saved.")
+        return redirect("settings")
+
+    def _password(self, request):
+        user = request.user
+        form = styled(PasswordChangeForm(user, request.POST))
+        if not form.is_valid():
+            return self._render(request, password_form=form)
+        form.save()
+        # Keep this session; every other session of this user is signed out.
+        update_session_auth_hash(request, form.user)
+        record(request, "auth.password_change", target=user.get_username())
+        messages.success(request, "Password changed. Other devices have been signed out.")
+        return redirect("settings")
+
+    def _account(self, request):
+        account = request.account
+        if not request.user.has_perm("tenants.change_account"):
+            raise Http404
+        form = AccountSettingsForm(request.POST, instance=account)
+        if not form.is_valid():
+            account.refresh_from_db(fields=["name"])
+            return self._render(request, account_form=form)
+        form.save()
+        record(request, "account.update", target=account.name, fields=form.changed_data)
+        messages.success(request, "Account renamed.")
+        return redirect("settings")
+
+    def _leave(self, request):
+        name = request.account.name
+        try:
+            accounts.remove_member(request.membership, actor=request.user)
+        except accounts.AccountError as exc:
+            messages.error(request, str(exc))
+            return redirect("settings")
+        record(request, "account.leave", target=name)
+        messages.success(request, f"You left {name}.")
+        return redirect("home")
 
 
 # --------------------------------------------------------------------------- members

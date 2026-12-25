@@ -45,7 +45,11 @@ def site(request):
     ctx["MACHINES"] = ctx["MACHINE"] + "s"
     ctx["MEMBERSHIP"] = getattr(request, "membership", None)
     ctx["MEMBERSHIPS"] = getattr(request, "memberships", [])
-    ctx["NAV"] = _nav_counts(user, account, ctx["SEES_ACTIVITY"]) if account is not None else {}
+    ctx["NAV"] = _nav_counts(user, account) if account is not None else {}
+    if account is not None:
+        from . import nav
+
+        ctx["SIDEBAR"] = nav.build(request, ctx["NAV"])
     ctx["ALLOW_ACCOUNT_CREATE"] = settings.ALLOW_SIGNUP or user.is_superuser
     return ctx
 
@@ -68,7 +72,7 @@ def _insecure_transport(request, user) -> bool:
         return True
 
 
-def _nav_counts(user, account, sees_activity: bool) -> dict:
+def _nav_counts(user, account) -> dict:
     """Sidebar badges: a few COUNT queries so problems are visible from every page."""
     from apps.alerts.models import Alert
     from apps.fleet.models import Health, Server
@@ -93,7 +97,7 @@ def _nav_counts(user, account, sees_activity: bool) -> dict:
         ).count()
     if user.has_perm("alerts.view_alert"):
         alerts = Alert.objects.filter(account=account, resolved_at__isnull=True)
-        counts["alerts"] = alerts.visible(sees_activity).count()
+        counts["alerts"] = alerts.count()
     if user.has_perm("tenants.view_person"):
         counts["people"] = account.people.count()
     if user.has_perm("devices.view_device"):

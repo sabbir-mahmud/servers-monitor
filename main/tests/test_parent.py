@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 from django.urls import reverse
 
-from apps.alerts.models import Alert, Channel
+from apps.alerts.models import Alert, Channel, Delivery
 from apps.audit.models import AuditLog
 from apps.devices.models import Device
 from apps.tenants import models as tenants
@@ -123,6 +123,18 @@ def test_alerts_filter_by_person_and_shared(client, parent, family):
     assert shown(devices["Sara"].person_id) == {"Sara"}
     assert shown("shared") == {"tablet"}
     assert shown("") == set(devices)
+    # The select shows the current choice, and picking someone keeps open/resolved/all.
+    page = client.get(url, {"person": "shared", "state": "all"}).content.decode()
+    assert '<option value="shared" selected>' in page and page.count(" selected>") == 1
+    assert '<input type="hidden" name="state" value="all">' in page
+    # One table: what and whose in the first column, which opens the device.
+    device = devices["Sara"]
+    assert f'class="ft-link" href="{reverse("devices:detail", args=[device.pk])}">low-Sara</a>' in (
+        page := client.get(url).content.decode()
+    )
+    assert "Sara phone, Sara<" in page and "Tablet, shared<" in page
+    assert page.count(">Acknowledge</button>") == 3
+    assert "No alerts." in client.get(url, {"state": "resolved"}).content.decode()
     # Unknown ids, and another family's person, are ignored rather than an error.
     other = Person.objects.create(account=make_account("B", kind="family"), kind="child", name="X")
     assert shown("not-an-id") == shown(other.pk) == set(devices)
@@ -138,7 +150,17 @@ def test_notification_form_has_no_server_choices(client, parent, family):
                       "is_enabled": "on"})  # fmt: skip
     channel = Channel.objects.get()
     assert channel.include_devices
-    assert "All environments" not in client.get(reverse("alerts:channels")).content.decode()
+    page = client.get(reverse("alerts:channels")).content.decode()
+    assert "All alerts" in page and "ervers and" not in page  # a family only has devices
+    channel.repeat_minutes, channel.weekly_report, channel.notify_resolved = 60, True, False
+    channel.save()
+    page = client.get(reverse("alerts:channels")).content.decode()
+    assert ">Reminders every 1h, weekly report<" in page
+    for _ in range(9):
+        Delivery.objects.create(channel=channel, event="test", ok=False, error="Bad token")
+    page = client.get(reverse("alerts:channels")).content.decode()
+    assert "Show older" in page and page.count("Bad token") == 9
+    assert page.count("<tbody") == page.count("</tbody>")
 
 
 def test_editing_a_family_channel_turns_device_alerts_back_on(client, parent, family):
@@ -164,13 +186,18 @@ def test_audit_log_reads_in_plain_words(client, parent, family):
     page = client.get(url).content.decode()
     assert "Added a person" in page and "Changed: age" in page
     assert "Looked at location or activity" in page
-    assert "some-uuid" not in page and "<th>Server</th>" not in page
+    assert "some-uuid" not in page and ">Server</th>" not in page
+    assert '<option value="person.create">Added a person</option>' in page
     page = client.get(url, {"action": "person.create"}).content.decode()
-    assert "Added a person" in page and "Changed: age" not in page
+    assert (
+        '<option value="person.create" selected>' in page
+        and "Added a person" in page
+        and "Changed: age" not in page
+    )
 
 
 def test_company_audit_log_keeps_the_raw_names(client, admin_user, account):
     AuditLog.objects.create(account=account, action="server.update", data={"fields": ["name"]})
     client.force_login(admin_user)
     page = client.get(reverse("audit:list")).content.decode()
-    assert ">server.update</a>" in page and "<th>Server</th>" in page
+    assert ">server.update</span>" in page and ">Server</th>" in page

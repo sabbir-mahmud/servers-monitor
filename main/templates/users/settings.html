@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% load monitor %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1 class="page-title">Settings</h1>
+  <p class="page-sub">Your login{% if ACCOUNT %}, and the {{ ACCOUNT.name }} account{% endif %}.</p>
+</div></div>
+
+<form method="post" action="{% url 'settings' %}" novalidate class="card ftable-card" id="profile" aria-labelledby="profile-title" data-changes{% if profile_form.errors %}="shown"{% endif %}>{% csrf_token %}<input type="hidden" name="action" value="profile">
+  <div class="ploc-head set-head"><h2 class="section-title" id="profile-title">Your profile</h2></div>
+  {% for e in profile_form.non_field_errors %}<div class="set-row"><div class="field-error set-wide">{{ e }}</div></div>{% endfor %}
+  <div class="set-row" role="group" aria-labelledby="name-label"><span class="set-name" id="name-label">Name</span>
+    <div class="set-control">
+      <div class="set-pair">{{ profile_form.first_name }}{{ profile_form.last_name }}</div>
+      {% for e in profile_form.first_name.errors %}<div class="field-error">{{ e }}</div>{% endfor %}{% for e in profile_form.last_name.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
+    </div>
+  </div>
+  {% include "alerts/_row.html" with field=profile_form.email %}
+  <div data-when-changed="email">{% include "alerts/_row.html" with field=profile_form.current_password %}</div>
+  <div class="form-actions" data-when-changed><button type="reset" class="btn btn-outline-secondary">Cancel</button><button class="btn btn-primary">Save profile</button></div>
+</form>
+
+<section class="card ftable-card ploc" id="sign-in" aria-labelledby="sign-in-title">
+  <div class="ploc-head set-head"><h2 class="section-title" id="sign-in-title">Sign-in</h2></div>
+  <div class="set-row"><span class="set-name">Two-factor</span>
+    <div class="set-control"><span class="child-status status-{% if has_2fa %}good{% else %}muted{% endif %}"><span class="status-dot" aria-hidden="true"></span>{% if has_2fa %}On{% else %}Off{% endif %}</span>
+      <div class="form-text">Asks for a code from your phone when you sign in.</div></div>
+    <div class="set-act"><a class="btn btn-sm btn-outline-secondary" href="{% url 'account_2fa' %}">{% if has_2fa %}Manage{% else %}Set up{% endif %}</a></div>
+  </div>
+  <details class="set-more"{% if password_form.errors %} open{% endif %}>
+    <summary class="set-row"><span class="set-name">Password</span><span class="set-control form-text m-0">Changing it signs you out on your other devices.</span><span class="set-act"><span class="btn btn-sm btn-outline-secondary"><span class="when-closed">Change</span><span class="when-open">Cancel</span></span></span></summary>
+    <form method="post" action="{% url 'settings' %}#sign-in" novalidate>{% csrf_token %}<input type="hidden" name="action" value="password">
+      {% for e in password_form.non_field_errors %}<div class="set-row"><div class="field-error set-wide">{{ e }}</div></div>{% endfor %}
+      {% include "alerts/_row.html" with field=password_form.old_password %}
+      {% include "alerts/_row.html" with field=password_form.new_password1 %}
+      {% include "alerts/_row.html" with field=password_form.new_password2 %}
+      <div class="form-actions"><button class="btn btn-primary">Change password</button></div>
+    </form>
+  </details>
+</section>
+
+{% if ACCOUNT %}
+<section class="card ftable-card ploc" id="account" aria-labelledby="account-title">
+  <div class="ploc-head set-head"><h2 class="section-title" id="account-title">This account</h2></div>
+  {% if account_form %}
+  <form method="post" action="{% url 'settings' %}#account" novalidate data-changes{% if account_form.errors %}="shown"{% endif %}>{% csrf_token %}<input type="hidden" name="action" value="account">
+    <div class="set-row"><label class="set-name" for="{{ account_form.name.id_for_label }}">Name</label>
+      <div class="set-control">{{ account_form.name }}
+        {% for e in account_form.name.errors %}<div class="field-error">{{ e }}</div>{% endfor %}{% for e in account_form.non_field_errors %}<div class="field-error">{{ e }}</div>{% endfor %}
+      </div>
+      <div class="set-act" data-when-changed><button class="btn btn-primary">Rename</button></div>
+    </div>
+  </form>
+  {% else %}<div class="set-row"><span class="set-name">Name</span><div class="set-control">{{ ACCOUNT.name }}<div class="form-text">Only an owner can change it.</div></div></div>{% endif %}
+  <div class="set-row"><span class="set-name">Type</span><div class="set-control">{{ ACCOUNT.get_kind_display }}</div></div>
+  <div class="set-row"><span class="set-name">Your role</span><div class="set-control">{{ MEMBERSHIP.role_label }}</div></div>
+  <div class="set-row"><span class="set-name">Owner{{ owners|length|pluralize }}</span><div class="set-control">{% for m in owners %}<div>{{ m.user.display_name }}{% if m.user_id == user.pk %} (you){% endif %}</div>{% endfor %}</div></div>
+  <div class="set-row"><span class="set-name">Leave</span>
+    <div class="set-control">{% if is_last_owner %}You're the only owner. Make someone else an owner first.{% else %}You lose access to {{ ACCOUNT.name }} until someone invites you again.{% endif %}</div>
+    {% if not is_last_owner %}<form method="post" action="{% url 'settings' %}" class="set-act" data-confirm="Leave {{ ACCOUNT.name }}?">{% csrf_token %}<input type="hidden" name="action" value="leave"><button class="btn btn-sm btn-outline-danger">Leave account</button></form>{% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% if MEMBERSHIPS|length > 1 or can_create %}
+<section class="card ftable-card ploc" id="accounts" aria-labelledby="accounts-title">
+  <div class="ploc-head set-head"><h2 class="section-title" id="accounts-title">Your accounts</h2>{% if can_create %}<a class="ft-action" href="{% url 'tenants:create' %}">New account</a>{% endif %}</div>
+  {% for m in MEMBERSHIPS %}
+  <div class="set-row"><span class="set-name">{{ m.account.name }}</span>
+    <div class="set-control">{{ m.account.get_kind_display }}, {{ m.role_label }}</div>
+    {% if m.account_id == ACCOUNT.pk %}<span class="set-act form-text">Open now</span>
+    {% else %}<form method="post" action="{% url 'tenants:switch' %}" class="set-act">{% csrf_token %}<input type="hidden" name="account" value="{{ m.account_id }}"><button class="btn btn-sm btn-outline-secondary">Switch</button></form>{% endif %}
+  </div>
+  {% empty %}<div class="set-row"><div class="set-control set-wide">You're not in any account yet. Ask an owner to invite you.</div></div>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

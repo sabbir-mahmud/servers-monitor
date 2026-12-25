@@ -20,8 +20,14 @@ class AuditLogListView(StaffViewMixin, ListView):
         return qs
 
     def get_context_data(self, **kwargs):
+        account = self.request.account
+        family = account is not None and account.kind == Kind.FAMILY
+        # What can be picked: only actions that happened here.
+        used = scoped(self.request, AuditLog).order_by().values_list("action", flat=True).distinct()
+        actions = [(a, labels.label(a) if family else a) for a in used]
         return super().get_context_data(
-            family=self.request.account is not None and self.request.account.kind == Kind.FAMILY,
-            action_label=labels.label(self.request.GET.get("action", "")),
+            family=family,
+            action=self.request.GET.get("action", ""),
+            actions=sorted(actions, key=lambda item: item[1]),
             **kwargs,
         )

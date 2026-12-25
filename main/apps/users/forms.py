@@ -244,6 +244,8 @@ class ProfileForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.original_email = self.instance.email
         _style(self)
+        for name, hint in (("first_name", "First name"), ("last_name", "Last name")):
+            self.fields[name].widget.attrs.update({"placeholder": hint, "aria-label": hint})
 
     def clean(self):
         data = super().clean()

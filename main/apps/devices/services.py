@@ -419,10 +419,6 @@ def checkin(device: Device, report: dict, ip: str | None) -> None:
 
         activity.apply(device, report["activity"])
     if location is not None and record_location:
-        from . import places
-
-        places.evaluate(device, location["latitude"], location["longitude"],
-                        location["accuracy_m"], location["at"])  # fmt: skip
         DeviceLocation.objects.create(
             device=device,
             recorded_at=location["at"],

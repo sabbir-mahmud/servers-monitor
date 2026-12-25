@@ -168,17 +168,19 @@ def test_8_changing_email_needs_the_current_password(
     user = User.objects.create_user("me", "me@example.com", "my-real-password-1")
     client.force_login(user)
     client.post(
-        reverse("account"), {"first_name": "", "last_name": "", "email": "attacker@evil.test"}
+        reverse("settings"),
+        {"action": "profile", "first_name": "", "last_name": "", "email": "attacker@evil.test"},
     )
     user.refresh_from_db()
     assert user.email == "me@example.com"
-    client.post(reverse("account"), {"first_name": "", "last_name": "", "email": "new@example.com",
+    client.post(reverse("settings"), {"action": "profile", "first_name": "", "last_name": "", "email": "new@example.com",
                                      "current_password": "my-real-password-1"})  # fmt: skip
     user.refresh_from_db()
     assert user.email == "new@example.com"
     assert mailoutbox[-1].to == ["me@example.com"]  # the old address is told
     client.post(
-        reverse("account"), {"first_name": "Me", "last_name": "", "email": "new@example.com"}
+        reverse("settings"),
+        {"action": "profile", "first_name": "Me", "last_name": "", "email": "new@example.com"},
     )
     user.refresh_from_db()
     assert user.first_name == "Me"  # names don't need the password

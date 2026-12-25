@@ -22,7 +22,6 @@ class AlertKind(models.TextChoices):
     # Devices (computers and phones)
     DEVICE_OFFLINE = "device_offline", "Device not reporting"
     BATTERY = "battery", "Battery low"
-    PLACE = "place", "Place"
     SOS = "sos", "SOS"
     TAMPER = "tamper", "Protection removed"
 
@@ -30,13 +29,6 @@ class AlertKind(models.TextChoices):
 class Severity(models.TextChoices):
     WARNING = "warning", "Warning"
     CRITICAL = "critical", "Critical"
-
-
-class AlertQuerySet(models.QuerySet):
-    def visible(self, sees_activity: bool):
-        """Without the activity right, arrivals and departures are left out: they say where
-        someone is. SOS stays (it's an emergency), shown without the location."""
-        return self if sees_activity else self.exclude(kind=AlertKind.PLACE)
 
 
 class Alert(models.Model):
@@ -61,7 +53,7 @@ class Alert(models.Model):
     severity = models.CharField(max_length=10, choices=Severity.choices)
     message = models.CharField(max_length=300)
     value = models.FloatField(null=True, blank=True)
-    # Something that happened rather than a condition (arrived at School): created already
+    # Something that happened rather than a condition (the agent was uninstalled): created already
     # resolved, announced once, never "resolved" or reminded.
     is_event = models.BooleanField(default=False)
     opened_at = models.DateTimeField(auto_now_add=True)
@@ -70,8 +62,6 @@ class Alert(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     acknowledged_at = models.DateTimeField(null=True, blank=True)
-
-    objects = AlertQuerySet.as_manager()
 
     class Meta:
         ordering = ["-opened_at"]

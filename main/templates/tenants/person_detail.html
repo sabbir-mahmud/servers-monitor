@@ -6,19 +6,18 @@
 <a class="back-link" href="{% url 'tenants:people' %}">{% icon "arrow-left" 15 %} {{ ACCOUNT.people_label }}</a>
 
 <header class="profile-head">
-  <span class="avatar avatar-xl avatar-tone-{{ tone }}" aria-hidden="true">{{ person.initials }}</span>
+  <span class="avatar avatar-lg avatar-tone-{{ tone }}" aria-hidden="true">{{ person.initials }}</span>
   <div class="min-w-0 flex-grow-1">
-    <h1 class="page-title mb-1">{{ person.name }}</h1>
+    <h1 class="page-title">{{ person.name }}</h1>
     <div class="profile-sub">
-      {% if show_devices %}<span class="child-status status-{{ s.tone }}"><span class="status-dot" aria-hidden="true"></span>{{ s.headline }}</span>{% endif %}
       {% if ACCOUNT.kind == "family" %}<span>{{ person.get_kind_display }}{% if person.age is not None %}, {{ person.age }}{% endif %}</span>{% endif %}
       {% if person.notes %}<span>{{ person.notes }}</span>{% endif %}
       {% if person.email %}<span>{{ person.email }}</span>{% endif %}
     </div>
   </div>
   <div class="page-actions">
-    {% if ACCOUNT.kind == "family" and perms.alerts.view_alert %}<a class="btn btn-outline-secondary" href="{% url 'alerts:list' %}?person={{ person.pk }}&amp;state=all">{% icon "bell" %} Alerts</a>{% endif %}
-    {% if perms.tenants.change_person %}<a class="btn btn-outline-secondary" href="{% url 'tenants:person_update' person.pk %}">{% icon "edit" %} Edit</a>{% endif %}
+    {% if ACCOUNT.kind == "family" and perms.alerts.view_alert %}<a class="btn btn-outline-secondary" href="{% url 'alerts:list' %}?person={{ person.pk }}&amp;state=all">Alerts</a>{% endif %}
+    {% if perms.tenants.change_person %}<a class="btn btn-outline-secondary" href="{% url 'tenants:person_update' person.pk %}">Edit</a>{% endif %}
     {% if show_devices and perms.devices.add_device %}
     <div class="dropdown">
       <button class="btn btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">{% icon "plus" %} Add device</button>
@@ -35,91 +34,27 @@
 </header>
 
 {% if show_devices %}
-{% for d in s.attention %}
-<a class="alert-line is-{% if d.attention == 'Offline' %}critical{% else %}warning{% endif %}" href="{% url 'devices:detail' d.pk %}">
-  {% if d.attention == "Offline" %}{% icon "alert" 18 %}<span class="min-w-0"><strong>{{ d.name }} is offline.</strong> Last heard from {{ d.last_seen_at|ago }} ({{ d.last_seen_at|date:"D j M, H:i" }}).</span>
-  {% else %}{% icon "battery" 18 %}<span class="min-w-0"><strong>{{ d.name }} is at {{ d.battery_percent }}%</strong> and not charging.</span>{% endif %}
-  <span class="alert-line-cta">View {% icon "chevron" 14 %}</span>
-</a>
-{% endfor %}
-
-{% if s.devices %}
-<section class="statbar{% if not SEES_ACTIVITY %} is-3{% endif %}" aria-label="Summary">
-  <div class="statbar-item">
-    <span class="statbar-label">Status</span>
-    <span class="statbar-value {% if s.online %}text-good{% elif s.attention %}text-critical{% endif %}">{% if s.online %}Online{% elif s.waiting == s.total %}Not paired{% else %}Offline{% endif %}</span>
-    <span class="statbar-sub">{{ s.online }} of {{ s.total }} device{{ s.total|pluralize }} online</span>
-  </div>
-  <div class="statbar-item">
-    <span class="statbar-label">Last active</span>
-    {% with d=s.last_active %}<span class="statbar-value">{% if d %}{% if d.state == "online" %}Now{% else %}{{ d.last_seen_at|ago }}{% endif %}{% else %}—{% endif %}</span>
-    <span class="statbar-sub text-truncate">{% if d %}on {{ d.name }}{% else %}Nothing paired yet{% endif %}</span>{% endwith %}
-  </div>
-  {% if SEES_ACTIVITY %}<div class="statbar-item">
-    <span class="statbar-label">Last location</span>
-    {% with d=s.last_location %}<span class="statbar-value">{% if d %}{{ d.location_at|ago }}{% else %}—{% endif %}</span>
-    <span class="statbar-sub text-truncate">{% if d %}from {{ d.name }}{% elif has_phone %}Waiting for the phone{% else %}Needs a phone{% endif %}</span>{% endwith %}
-  </div>{% endif %}
-  <div class="statbar-item">
-    <span class="statbar-label">Battery</span>
-    {% with d=s.lowest_battery %}<span class="statbar-value {% if d.battery_low %}text-critical{% endif %}">{% if d %}{{ d.battery_percent }}%{% else %}—{% endif %}</span>
-    <span class="statbar-sub text-truncate">{% if d %}{% if s.total > 1 %}lowest · {% endif %}{{ d.name }}{% if d.charging %}, charging{% endif %}{% else %}Not reported{% endif %}</span>{% endwith %}
-  </div>
-</section>
-{% endif %}
-
-{% if map or map_device %}{% include "tenants/_person_location.html" %}{% endif %}
-
-<section class="card dlist" aria-labelledby="devices-title">
-  <div class="dlist-head">
-    <h2 class="card-title-lg mb-0" id="devices-title">Devices <span class="count-pill">{{ s.total }}</span></h2>
-  </div>
-  {% if s.devices %}
-  <ul class="plist-rows" role="list">
-    {% for d in s.devices %}
-    <li class="drow{% if d.attention %} is-{% if d.attention == 'Offline' %}critical{% else %}warning{% endif %}{% endif %}">
-      <div class="drow-name">
-        <span class="device-icon is-{{ d.state }}" aria-hidden="true">{% icon d|device_icon 18 %}</span>
-        <div class="min-w-0">
-          <a class="prow-link" href="{% if d.is_paired %}{% url 'devices:detail' d.pk %}{% else %}{% url 'devices:pair' d.pk %}{% endif %}">{{ d.name }}</a>
-          <div class="prow-note text-truncate">{{ d.model|default:d.get_platform_display }}{% if d.os_version %} · {{ d.os_version }}{% endif %}</div>
-        </div>
-      </div>
-      <div class="drow-state">{% device_badge d.state %}</div>
-      {% if d.is_paired %}
-      <div class="drow-cell"><span class="drow-label">Last online</span><span class="prow-strong">{% if d.state == "online" %}Now{% else %}{{ d.last_seen_at|ago }}{% endif %}</span></div>
-      <div class="drow-cell"><span class="drow-label">Battery</span>{% if d.battery_percent is not None %}
-        <span class="batt {% if d.battery_low %}is-low{% elif d.charging %}is-charging{% endif %}"><span class="batt-body" aria-hidden="true"><span class="batt-fill" style="width: {{ d.battery_percent }}%"></span></span><span class="batt-text">{% if d.charging %}<span class="batt-bolt">{% icon "bolt" 11 %}</span>{% endif %}{{ d.battery_percent }}%</span></span>{% else %}<span class="prow-muted">—</span>{% endif %}</div>
-      <div class="drow-cell"><span class="drow-label">Storage</span>{% if d.storage_used_percent is not None %}<span class="prow-strong">{{ d.storage_free|filesizeformat }} free</span>{% else %}<span class="prow-muted">—</span>{% endif %}</div>
-      <div class="drow-cell"><span class="drow-label">Location</span>{% if not SEES_ACTIVITY %}<span class="prow-muted">Private</span>{% elif d.has_location %}<span class="prow-strong">{{ d.location_at|ago }}</span>{% elif d.is_phone %}<span class="prow-muted">Not shared yet</span>{% else %}<span class="prow-muted">Not on computers</span>{% endif %}</div>
-      {% else %}
-      <div class="drow-wait">Enter the pairing code in the {{ SITE_NAME }} app on the {{ d.get_platform_display }}. <a href="{% url 'devices:pair' d.pk %}">Pairing steps</a></div>
-      {% endif %}
-      <span class="prow-chevron" aria-hidden="true">{% icon "chevron" 16 %}</span>
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <div class="dlist-empty">
-    <span class="map-empty-icon">{% icon "phone" 20 %}</span>
-    <div><div class="fw-semibold">No devices yet</div>
-      <p class="small text-body-secondary mb-0">Use <strong>Add device</strong> above for {{ person.name }}'s phone or computer. You get a pairing code to enter on the device; it works until it's used.</p></div>
-  </div>
-  {% endif %}
-</section>
-
-{% if SEES_ACTIVITY and not map and not map_device %}
-<section class="card loc-hint" aria-labelledby="loc-title">
-  <span class="map-empty-icon">{% icon "map-pin" 20 %}</span>
-  <div class="min-w-0 flex-grow-1">
-    <h2 class="loc-hint-title" id="loc-title">Location</h2>
-    <p class="small text-body-secondary mb-0">{% if has_phone %}{{ person.name }}'s phone hasn't shared a location yet. It appears after the next check-in, once location access is allowed for {{ SITE_NAME }} on the phone.{% else %}Location comes from a phone or tablet. Computers don't share it.{% endif %}</p>
-  </div>
-  {% if not has_phone and perms.devices.add_device %}
-  <div class="loc-hint-actions">{% for p in phones %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'devices:create' %}?person={{ person.pk }}&amp;platform={{ p.value }}">{% icon "phone" 14 %} Add {{ p.label }}</a>{% endfor %}</div>
-  {% endif %}
-</section>
-{% endif %}
+<div class="card ftable-card">
+<table class="table table-hover align-middle ftable">
+  <thead><tr><th scope="col">Device</th><th scope="col">Status</th><th scope="col">Last seen</th><th scope="col">Battery</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+  <tbody>
+  {% for d in s.devices %}
+    <tr>
+      <td class="ft-name"><span class="ft-who">
+        <span class="avatar avatar-shared" aria-hidden="true">{% icon d|device_icon 17 %}</span>
+        <span class="min-w-0"><a class="ft-link" href="{% if d.is_paired %}{% url 'devices:detail' d.pk %}{% else %}{% url 'devices:pair' d.pk %}{% endif %}">{{ d.name }}</a><span class="ft-sub">{{ d.get_platform_display }}</span></span>
+      </span></td>
+      <td class="ft-status"><span class="child-status status-{% if d.attention == "Offline" %}critical{% elif d.attention %}warning{% elif d.state == "online" %}good{% else %}muted{% endif %}"><span class="status-dot" aria-hidden="true"></span>{{ d.attention|default:d.state_label }}</span></td>
+      <td class="ft-seen">{% if d.state == "online" %}Now{% elif d.is_paired and d.last_seen_at %}{{ d.last_seen_at|ago }}{% endif %}</td>
+      <td class="ft-batt">{% if d.is_paired and d.battery_percent is not None %}{{ d.battery_percent }}%{% if d.state != "online" %}<span class="visually-hidden"> when last seen</span>{% elif d.charging %}, charging{% endif %}{% endif %}</td>
+      <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td>
+    </tr>
+  {% empty %}<tr class="ft-none"><td colspan="5">No devices yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if map_device %}{% include "tenants/_person_location.html" %}{% endif %}
 {% endif %}
 {% endwith %}
 {% endblock %}

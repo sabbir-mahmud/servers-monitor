@@ -40,23 +40,19 @@ def test_boundary_is_the_last_sunday_evening():
     assert reports.last_boundary(before) == SUNDAY_EVENING.replace(minute=0) - timedelta(days=7)
 
 
-def test_family_report_has_screen_time_sites_and_arrivals(family, sara, outbox):
+def test_family_report_has_screen_time_and_sites(family, sara, outbox):
     pc = Device.objects.create(account=family, person=sara, platform="windows", name="Family PC")
     day = (SUNDAY_EVENING - timedelta(days=2)).date()
     ScreenTime.objects.create(device=pc, day=day, os_user="sara", app="Minecraft", seconds=7200)
     ScreenTime.objects.create(device=pc, day=day, os_user="sara", app="Chrome", seconds=3600)
     WebActivity.objects.create(device=pc, day=day, os_user="sara", browser="chrome",
                                domain="youtube.com", visits=4, seconds=1800)  # fmt: skip
-    a = Alert.objects.create(account=family, device=pc, kind=AlertKind.PLACE, is_event=True,
-                             subject="x:in:1", severity="warning", message="Sara arrived",
-                             resolved_at=SUNDAY_EVENING)  # fmt: skip
-    Alert.objects.filter(pk=a.pk).update(opened_at=SUNDAY_EVENING - timedelta(days=1))
     channel(family)
     assert reports.process(SUNDAY_EVENING) == 1
     text = outbox[0][1]
     assert "Your week in" in text and "Nov 8 – Nov 15" in text
     assert "Sara: screen time 3 h 00 min" in text and "most on Minecraft, Chrome" in text
-    assert "top sites youtube.com" in text and "1 arrival at your places" in text
+    assert "top sites youtube.com" in text
     assert "Servers" not in text and "Applications" not in text  # not a family's features
 
 

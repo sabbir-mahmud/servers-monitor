@@ -1,7 +1,7 @@
 """The weekly summary: Sundays at 18:00 (local), to every channel that asks for it.
 
 What's in it depends on what the account has: per person, screen time and top apps and
-sites (computers with Controls on), arrivals at places, devices that went quiet; for
+sites (computers with Controls on), devices that went quiet; for
 applications, the week's uptime and incidents; for servers, the alerts raised. Sections
 with nothing in them are left out.
 
@@ -50,12 +50,6 @@ def _people_lines(account, start, end) -> list[str]:
 
     lines = []
     first, last = start.date(), (end - timedelta(seconds=1)).date()
-    arrivals = Counter()
-    for device_person in Alert.objects.filter(
-        account=account, kind=AlertKind.PLACE, is_event=True, opened_at__gte=start,
-        opened_at__lt=end, subject__contains=":in:",
-    ).values_list("device__person", flat=True):  # fmt: skip
-        arrivals[device_person] += 1
     for person in Person.objects.filter(account=account).order_by("name"):
         devices = Device.objects.filter(person=person)
         if not devices.exists():
@@ -72,9 +66,6 @@ def _people_lines(account, start, end) -> list[str]:
                  .values("domain").annotate(s=Sum("seconds")).order_by("-s")[:3])  # fmt: skip
         if sites:
             parts.append("top sites " + ", ".join(s["domain"] for s in sites))
-        if arrivals[person.pk]:
-            n = arrivals[person.pk]
-            parts.append(f"{n} arrival{'s' if n != 1 else ''} at your places")
         if parts:
             lines.append(f"{person.name}: " + "; ".join(parts) + ".")
     quiet = Device.objects.filter(

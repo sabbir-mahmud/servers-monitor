@@ -3,92 +3,92 @@
 {% block title %}{{ person.display_name }}{% endblock %}
 {% block content %}
 <a class="back-link" href="{% url 'users:list' %}">{% icon "arrow-left" 15 %} Members</a>
-<header class="card hero mb-3"><div class="hero-main pb-4">
-  <span class="avatar avatar-lg" aria-hidden="true">{{ person.initials }}</span>
-  <div class="hero-id">
-    <div class="d-flex flex-wrap align-items-center gap-2">
-      <h1 class="page-title">{{ person.display_name }}</h1>
-      {% if person.is_active %}<span class="status status-good"><span class="status-dot"></span>Active</span>
-      {% else %}<span class="status status-muted"><span class="status-dot"></span>Deactivated</span>{% endif %}
-      <span class="role-pill role-{{ membership.role }}">{{ membership.role_label }}</span>
-      {% if is_self %}<span class="chip">You</span>{% endif %}
-    </div>
-    <div class="hero-sub"><span class="mono">{{ person.get_username }}</span>{% if person.email %}<span class="sep"></span><span>{{ person.email }}</span>{% endif %}<span class="sep"></span><span>member since {{ membership.created_at|date:"M j, Y" }}</span><span class="sep"></span><span>last sign-in {% if person.last_login %}{{ person.last_login|ago }}{% else %}never{% endif %}</span></div>
-  </div>
-</div></header>
 
-<div class="row g-3 align-items-start">
-  <div class="col-12 col-xl-7">
-    <div class="card mb-3"><div class="card-header">{% icon "shield" 17 %} Role in {{ ACCOUNT.name }}</div><div class="card-body">
-      {% if can_change_role %}
-      <form method="post" class="d-flex flex-wrap gap-2 align-items-center">{% csrf_token %}<input type="hidden" name="action" value="role">
-        <select name="role" class="form-select" style="width:auto" aria-label="Role">
-          {% for value, label in role_form.fields.role.choices %}<option value="{{ value }}" {% if membership.role == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+<header class="profile-head">
+  <span class="avatar avatar-lg avatar-tone-{{ person.pk|avatar_tone }}" aria-hidden="true">{{ person.initials }}</span>
+  <div class="min-w-0 flex-grow-1">
+    <h1 class="page-title">{{ person.display_name }}</h1>
+    <div class="profile-sub"><span>{{ membership.role_label }}{% if is_self %} (you){% endif %}</span>{% if person.email %}<span>{{ person.email }}</span>{% endif %}</div>
+  </div>
+</header>
+
+<section class="card ftable-card" aria-label="In this account">
+  <div class="set-row"><span class="set-name">Status</span><div class="set-control"><span class="child-status status-{% if person.is_active %}good{% else %}muted{% endif %}"><span class="status-dot" aria-hidden="true"></span>{% if person.is_active %}Active{% else %}Deactivated{% endif %}</span></div></div>
+  <div class="set-row">
+    {% if can_change_role %}<label class="set-name" for="id_member_role">Role</label>
+    <div class="set-control">
+      <form method="post" class="d-flex gap-2">{% csrf_token %}<input type="hidden" name="action" value="role">
+        <select name="role" id="id_member_role" class="form-select">
+          {% for value, label in role_form.fields.role.choices %}<option value="{{ value }}"{% if membership.role == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
         </select>
-        <button class="btn btn-primary">Change role</button>
+        <button class="btn btn-outline-secondary text-nowrap">Change role</button>
       </form>
-      {% endif %}
-      <div class="form-text mt-2">{% if is_self %}You can't change your own role.{% elif is_last_owner %}This is the only owner; make someone else owner before changing it.{% elif not can_change_role %}Only an owner can change an owner.{% endif %}
-        {% for r, help in role_help.items %}<div><b>{{ r|capfirst }}</b>: {{ help }}</div>{% endfor %}</div>
-    </div></div>
-
-    {% if can_manage %}
-    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="action" value="save">
-      <div class="card mb-3"><div class="card-header">{% icon "user" 17 %} Profile</div><div class="card-body form-section">
-        <div class="row g-3">
-          <div class="col-sm-6">{% include "alerts/_field.html" with field=form.first_name %}</div>
-          <div class="col-sm-6">{% include "alerts/_field.html" with field=form.last_name %}</div>
-        </div>
-        {% include "alerts/_field.html" with field=form.email %}
-      </div></div>
-      <button class="btn btn-primary mb-3">Save profile</button>
-    </form>
-    {% elif not is_self %}
-    <div class="alert alert-info" role="status">{% icon "lock" %}<div>{% if person.is_superuser %}<b>Superuser.</b> Only another superuser can change their login.{% else %}{{ person.display_name }} also belongs to {{ other_accounts }} other account{{ other_accounts|pluralize }}, so their login (password, email, two-factor) is theirs to manage. You can change their role here or remove them.{% endif %}</div></div>
-    {% endif %}
+      {% if is_last_owner %}<div class="form-text">The only owner: make someone else owner before changing this.</div>{% endif %}
+      {% for r, help in role_help.items %}<div class="form-text"><b>{{ r|capfirst }}:</b> {{ help }}</div>{% endfor %}
+    </div>
+    {% else %}<span class="set-name">Role</span>
+    <div class="set-control">{{ membership.role_label }}
+      <div class="form-text">{% for r, help in role_help.items %}{% if r == membership.role %}{{ help }} {% endif %}{% endfor %}{% if is_self %}You can't change your own role.{% else %}Only an owner can change an owner.{% endif %}</div>
+    </div>{% endif %}
   </div>
+  <div class="set-row"><span class="set-name">Username</span><div class="set-control">{{ person.get_username }}</div></div>
+  <div class="set-row"><span class="set-name">Last sign-in</span><div class="set-control">{% if person.last_login %}{{ person.last_login|ago }}{% else %}Never{% endif %}</div></div>
+  <div class="set-row"><span class="set-name">Member since</span><div class="set-control">{{ membership.created_at|date:"j M Y" }}</div></div>
+  {% if is_self %}<div class="set-row"><span class="set-name">Sign-in</span><div class="set-control">Change your name, password and two-factor in <a href="{% url 'settings' %}">Settings</a>.</div></div>
+  {% elif not can_manage %}<div class="set-row"><span class="set-name">Sign-in</span><div class="set-control">{% if person.is_superuser %}Superuser. Only another superuser can change their login.{% else %}Theirs to manage: they also belong to {{ other_accounts }} other account{{ other_accounts|pluralize }}. You can change their role here or remove them.{% endif %}</div></div>{% endif %}
+</section>
 
-  <div class="col-12 col-xl-5">
-    {% if can_manage %}
-    <div class="card mb-3"><div class="card-header">{% icon "key" 17 %} Password</div><div class="card-body">
+{% if can_manage %}
+<form method="post" novalidate class="card ftable-card ploc" aria-labelledby="profile-title">{% csrf_token %}<input type="hidden" name="action" value="save">
+  <div class="ploc-head set-head"><h2 class="section-title" id="profile-title">Profile</h2></div>
+  {% include "alerts/_row.html" with field=form.first_name %}
+  {% include "alerts/_row.html" with field=form.last_name %}
+  {% include "alerts/_row.html" with field=form.email %}
+  <div class="form-actions"><button class="btn btn-primary">Save profile</button></div>
+</form>
+{% endif %}
+
+{% if not is_self %}
+<section class="card ftable-card ploc" aria-labelledby="access-title">
+  <div class="ploc-head set-head"><h2 class="section-title" id="access-title">Access</h2></div>
+  {% if can_manage %}
+  <div class="set-row"><span class="set-name">Password</span>
+    <div class="set-control">
       {% if reset_link %}
-        <div class="alert alert-warning" role="status">{% icon "alert" %}<div><b>Send this to {{ person.display_name }} privately.</b> It works once and expires in about {{ PASSWORD_RESET_HOURS|default:2 }} hours.</div></div>
-        <div class="token-box"><code id="reset-link" class="text-break small">{{ reset_link }}</code>
-          <button type="button" class="btn btn-sm btn-outline-secondary" data-copy="#reset-link">{% icon "copy" %} <span data-copy-label>Copy</span></button></div>
+      <div class="token-box"><code id="reset-link" class="text-break">{{ reset_link }}</code>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-copy="#reset-link"><span data-copy-label>Copy</span></button></div>
+      <div class="form-text">Send this to {{ person.display_name }} privately. It works once and expires in about {{ PASSWORD_RESET_HOURS|default:2 }} hours.</div>
       {% else %}
-        <p class="text-body-secondary small">Nobody sees or sets passwords. Give {{ person.display_name }} a link to choose a new one.</p>
-        <div class="d-flex flex-wrap gap-2">
-          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset_link"><button class="btn btn-sm btn-outline-secondary">{% icon "link" %} Create reset link</button></form>
-          {% if email_enabled and person.email %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset_email"><button class="btn btn-sm btn-outline-secondary">{% icon "send" %} Email reset link</button></form>{% endif %}
-        </div>
-      {% endif %}
-    </div></div>
-    <div class="card mb-3"><div class="card-header">{% icon "shield" 17 %} Two-factor</div><div class="card-body d-flex justify-content-between align-items-center gap-3">
-      <span>{% if has_2fa %}<span class="text-good fw-semibold">On</span>{% else %}<span class="muted">Off</span>{% endif %}</span>
-      {% if has_2fa %}<form method="post" data-confirm="Remove {{ person.display_name }}'s authenticator? They'll set it up again at next sign-in.">{% csrf_token %}<input type="hidden" name="action" value="reset_2fa"><button class="btn btn-sm btn-outline-danger">Reset</button></form>{% endif %}
-    </div></div>
-    {% endif %}
-
-    {% if not is_self %}
-    <div class="card danger-zone"><div class="card-header">{% icon "logout" 17 %} Access</div><div class="card-body d-flex flex-column gap-3">
-      <div>
-        <p class="text-body-secondary small mb-2">Removing {{ person.display_name }} ends their access to {{ ACCOUNT.name }} at once. Their history stays in the audit log.</p>
-        <form method="post" data-confirm="Remove {{ person.display_name }} from {{ ACCOUNT.name }}?">{% csrf_token %}<input type="hidden" name="action" value="remove">
-          <button class="btn btn-sm btn-outline-danger" {% if is_last_owner %}disabled title="The only owner can't be removed"{% endif %}>Remove from account</button></form>
+      <div class="d-flex flex-wrap gap-2">
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset_link"><button class="btn btn-sm btn-outline-secondary">Create reset link</button></form>
+        {% if email_enabled and person.email %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset_email"><button class="btn btn-sm btn-outline-secondary">Email reset link</button></form>{% endif %}
       </div>
-      {% if can_manage %}
-      <div>
-        {% if person.is_active %}
-          <p class="text-body-secondary small mb-2">Deactivating their login signs them out everywhere and blocks sign-in.</p>
-          <form method="post" data-confirm="Deactivate {{ person.display_name }}? They're signed out immediately.">{% csrf_token %}<input type="hidden" name="action" value="deactivate">
-            <button class="btn btn-sm btn-outline-danger" {% if is_last_owner %}disabled title="The only owner can't be deactivated"{% endif %}>Deactivate login</button></form>
-        {% else %}
-          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="activate"><button class="btn btn-sm btn-outline-secondary">Reactivate login</button></form>
-        {% endif %}
-      </div>
+      <div class="form-text">Nobody sees or sets passwords. The link lets {{ person.display_name }} choose a new one.</div>
       {% endif %}
-    </div></div>
-    {% endif %}
+    </div>
   </div>
-</div>
+  <div class="set-row"><span class="set-name">Two-factor</span>
+    <div class="set-control">{% if has_2fa %}<form method="post" class="d-flex align-items-center gap-3" data-confirm="Remove {{ person.display_name }}'s authenticator? They'll set it up again at next sign-in.">{% csrf_token %}<input type="hidden" name="action" value="reset_2fa">On <button class="btn btn-sm btn-outline-secondary">Reset</button></form>{% else %}Off{% endif %}</div>
+  </div>
+  <div class="set-row"><span class="set-name">Login</span>
+    <div class="set-control">
+      {% if person.is_active %}
+      <form method="post" data-confirm="Deactivate {{ person.display_name }}? They're signed out immediately.">{% csrf_token %}<input type="hidden" name="action" value="deactivate">
+        <button class="btn btn-sm btn-outline-danger"{% if is_last_owner %} disabled{% endif %}>Deactivate login</button></form>
+      <div class="form-text">{% if is_last_owner %}The only owner can't be deactivated.{% else %}Signs them out everywhere and blocks sign-in.{% endif %}</div>
+      {% else %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="activate"><button class="btn btn-sm btn-outline-secondary">Reactivate login</button></form>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+  <div class="set-row"><span class="set-name">Membership</span>
+    <div class="set-control">
+      <form method="post" data-confirm="Remove {{ person.display_name }} from {{ ACCOUNT.name }}?">{% csrf_token %}<input type="hidden" name="action" value="remove">
+        <button class="btn btn-sm btn-outline-danger"{% if is_last_owner %} disabled{% endif %}>Remove from account</button></form>
+      <div class="form-text">{% if is_last_owner %}The only owner can't be removed.{% else %}Ends their access to {{ ACCOUNT.name }} at once. Their history stays in the audit log.{% endif %}</div>
+    </div>
+  </div>
+</section>
+{% endif %}
 {% endblock %}

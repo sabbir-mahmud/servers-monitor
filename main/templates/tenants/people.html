@@ -5,35 +5,24 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">{{ ACCOUNT.people_label }}</h1>
-    <p class="page-sub">{% if family %}Your family's devices: who's online, where their phone was last, and anything that needs you.{% else %}Staff and the company devices assigned to them.{% endif %}</p>
+    <p class="page-sub">{% if family %}Your family and the devices they use.{% else %}Staff and the company devices assigned to them.{% endif %}</p>
   </div>
-  {% if perms.tenants.add_person and people %}<div class="page-actions"><a class="btn btn-primary" href="{% url 'tenants:person_create' %}">{% icon "plus" %} Add {{ ACCOUNT.person_label }}</a></div>{% endif %}
+  <div class="page-actions">
+    {% if perms.tenants.add_person and people %}<a class="btn btn-primary" href="{% url 'tenants:person_create' %}">{% icon "plus" %} Add {{ ACCOUNT.person_label }}</a>{% endif %}
+  </div>
 </div>
 
 {% if people %}
-{% if show_devices and totals.total %}
-<section class="statbar{% if not SEES_ACTIVITY %} is-3{% endif %}" aria-label="Summary">
-  <div class="statbar-item">
-    <span class="statbar-label">Devices online</span>
-    <span class="statbar-value">{{ totals.online }}<span class="statbar-of"> / {{ totals.total }}</span></span>
-  </div>
-  <div class="statbar-item">
-    <span class="statbar-label">Devices to check</span>
-    {% with n=totals.attention|length %}<span class="statbar-value {% if n %}text-critical{% else %}text-good{% endif %}">{% if n %}{{ n }}{% else %}None{% endif %}</span>{% endwith %}
-  </div>
-  <div class="statbar-item">
-    <span class="statbar-label">Last active</span>
-    {% with d=totals.last_active %}<span class="statbar-value">{% if d %}{% if d.state == "online" %}Now{% else %}{{ d.last_seen_at|ago }}{% endif %}{% else %}—{% endif %}</span>
-    {% if d %}<span class="statbar-sub text-truncate">{{ d.name }}</span>{% endif %}{% endwith %}
-  </div>
-  {% if SEES_ACTIVITY %}<div class="statbar-item">
-    <span class="statbar-label">Last location</span>
-    {% with d=totals.last_location %}<span class="statbar-value">{% if d %}{{ d.location_at|ago }}{% else %}—{% endif %}</span>
-    {% if d %}<a class="statbar-sub text-truncate" href="{% url 'devices:detail' d.pk %}">{{ d.name }}</a>{% endif %}{% endwith %}
-  </div>{% endif %}
-</section>
+{% if family and shown %}
+{% if searchable %}
+<form method="get" class="plist-search household-search" role="search">
+  <span class="plist-search-icon" aria-hidden="true">{% icon "search" 15 %}</span>
+  <input class="form-control form-control-sm" type="search" name="q" value="{{ query }}" placeholder="Search people" aria-label="Search people">
+</form>
 {% endif %}
-
+{% if query %}<p class="household-count">{{ shown|length }} of {{ people|length }} people. <a href="{% url 'tenants:people' %}">Show everyone</a></p>{% endif %}
+{% include "tenants/_family.html" %}
+{% else %}
 <div class="card plist">
   <div class="plist-toolbar">
     <form method="get" class="plist-search" role="search">
@@ -55,7 +44,7 @@
         <span class="avatar avatar-tone-{{ p.pk|avatar_tone }}" aria-hidden="true">{{ p.initials }}</span>
         <div class="min-w-0">
           <a class="prow-link" href="{% url 'tenants:person_detail' p.pk %}">{{ p.name }}</a>
-          {% if family or p.notes %}<div class="prow-note text-truncate">{% if family %}{{ p.get_kind_display }}{% if p.age is not None %}, {{ p.age }}{% endif %}{% if p.notes %} · {% endif %}{% endif %}{{ p.notes }}</div>{% endif %}
+          {% if p.notes %}<div class="prow-note text-truncate">{{ p.notes }}</div>{% endif %}
         </div>
       </div>
       {% if show_devices %}
@@ -101,6 +90,7 @@
   </div>
   {% endif %}
 </div>
+{% endif %}
 
 {% else %}
 <div class="card onboarding">
@@ -118,13 +108,15 @@
 </div>
 {% endif %}
 
-{% if unassigned or family and show_devices %}
+{% if family and show_devices and not people %}
+<div class="mt-4">{% include "tenants/_family.html" %}</div>
+{% elif unassigned and not family %}
 <section class="mt-4" aria-labelledby="shared-title">
   <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-    <h2 class="section-title mb-0" id="shared-title">Shared devices <span class="text-body-secondary fw-normal small">· {% if family %}used by the whole family{% else %}not assigned to anyone{% endif %}</span></h2>
+    <h2 class="section-title mb-0" id="shared-title">Shared devices <span class="text-body-secondary fw-normal small">· not assigned to anyone</span></h2>
     {% if perms.devices.add_device %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'devices:create' %}">{% icon "plus" 14 %} Add shared device</a>{% endif %}
   </div>
-  <div class="card"><div class="card-body{% if unassigned %} device-list{% endif %}">{% for device in unassigned %}{% include "devices/_card.html" %}{% empty %}<p class="small text-body-secondary mb-0">None yet. A family tablet or the living-room computer goes here.</p>{% endfor %}</div></div>
+  <div class="card"><div class="card-body device-list">{% for device in unassigned %}{% include "devices/_card.html" %}{% endfor %}</div></div>
 </section>
 {% endif %}
 {% endblock %}

@@ -343,7 +343,7 @@ def test_login_without_an_account_is_sent_to_create_one(client, django_user_mode
     assert client.get(reverse("fleet:dashboard"), {"kind": "server"})["Location"] == reverse(
         "tenants:create"
     )
-    assert client.get(reverse("account")).status_code == 200  # own login still manageable
+    assert client.get(reverse("settings")).status_code == 200  # own login still manageable
 
 
 def test_solo_accounts_call_servers_devices_and_have_no_maintenance(client, django_user_model):

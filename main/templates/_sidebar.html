@@ -1,0 +1,72 @@
+{% load monitor %}
+{# Phones and tablets: a bar with the menu button; the sidebar itself becomes a drawer. #}
+<header class="topbar">
+  <button class="icon-btn topbar-btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar" aria-label="Open menu">{% icon "menu" 20 %}</button>
+  <a class="topbar-brand" href="{% url 'home' %}">{% include "_brand_mark.html" %}<span class="text-truncate">{% if ACCOUNT %}{{ ACCOUNT.name }}{% else %}{{ SITE_NAME }}{% endif %}</span></a>
+  {% if ACCOUNT and perms.alerts.view_alert %}<a class="icon-btn topbar-btn" href="{% url 'alerts:list' %}" aria-label="Alerts{% if NAV.alerts %}, {{ NAV.alerts }} open{% endif %}">{% icon "bell" 19 %}{% if NAV.alerts %}<span class="topbar-dot" aria-hidden="true"></span>{% endif %}</a>{% endif %}
+</header>
+
+<aside class="sidebar offcanvas-lg offcanvas-start" id="sidebar" tabindex="-1" aria-label="Sidebar">
+  <div class="sidebar-top">
+    <a class="sidebar-brand" href="{% url 'home' %}" aria-label="{{ SITE_NAME }} home{% if ACCOUNT %}, {{ ACCOUNT.name }}{% endif %}">
+      {% include "_brand_mark.html" %}
+      <span class="sidebar-brand-text">
+        <span class="sidebar-brand-name">{{ SITE_NAME }}</span>
+        {% if ACCOUNT %}<span class="sidebar-brand-sub">{{ ACCOUNT.name }}</span>{% endif %}
+      </span>
+    </a>
+    <button class="icon-btn sidebar-rail-btn" type="button" data-nav-rail aria-controls="sidebar" aria-expanded="true" aria-label="Collapse sidebar">{% icon "panel" 18 %}</button>
+    <button class="icon-btn sidebar-close" type="button" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="Close menu">{% icon "x" 18 %}</button>
+  </div>
+
+  <nav class="side-nav" aria-label="Main">
+    {% for section in SIDEBAR %}
+    <section class="side-section" aria-labelledby="side-section-{{ forloop.counter }}">
+      <h2 class="side-heading" id="side-section-{{ forloop.counter }}"><span>{{ section.label }}</span></h2>
+      <ul class="side-list" role="list">
+        {% for item in section.items %}
+        <li><a class="side-link{% if item.active %} active{% endif %}" href="{{ item.url }}"{% if item.active %} aria-current="page"{% endif %} data-nav-tip="{{ item.label }}{% if item.tone %}: {{ item.shown_count }} {{ item.count_text }}{% endif %}">{% icon item.icon %}<span class="side-text">{{ item.label }}</span>{% if item.count %}<span class="nav-badge{% if item.tone %} is-{{ item.tone }}{% endif %}"{% if item.count_text %} title="{{ item.shown_count }} {{ item.count_text }}"{% endif %}>{{ item.shown_count }}{% if item.count_text %}<span class="visually-hidden"> {{ item.count_text }}</span>{% endif %}</span>{% endif %}</a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+  </nav>
+
+  <div class="sidebar-foot dropup">
+    <button class="user-btn" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" data-bs-display="static" aria-expanded="false" aria-label="{{ user.display_name }}: appearance and log out">
+      <span class="avatar" aria-hidden="true">{{ user.initials }}</span>
+      <span class="user-btn-text">
+        <span class="user-btn-name">{{ user.display_name }}</span>
+        <span class="user-btn-role">{% if MEMBERSHIP %}{{ MEMBERSHIP.role_label }}{% elif user.is_superuser %}Superuser{% else %}No account{% endif %}</span>
+      </span>
+      {% icon "chevrons" 15 %}
+    </button>
+    <div class="dropdown-menu user-menu">
+      {% if not ACCOUNT %}<a class="dropdown-item" href="{% url 'settings' %}">{% icon "settings" 16 %} Settings</a>{% endif %}
+      {% if MEMBERSHIPS|length > 1 %}
+      <div class="user-menu-group" role="group" aria-labelledby="switch-title">
+        <div class="user-menu-label" id="switch-title">Switch account</div>
+        <div class="user-menu-accounts">
+          {% for m in MEMBERSHIPS %}
+          <form method="post" action="{% url 'tenants:switch' %}">{% csrf_token %}<input type="hidden" name="account" value="{{ m.account_id }}">
+            <button class="dropdown-item"{% if m.account_id == ACCOUNT.pk %} disabled aria-current="true"{% endif %}><span class="account-mark" aria-hidden="true">{{ m.account.name|slice:":1"|upper }}</span><span class="account-text"><span class="account-name">{{ m.account.name }}</span><span class="account-kind">{{ m.account.get_kind_display }} · {{ m.role_label }}</span></span>{% if m.account_id == ACCOUNT.pk %}{% icon "check" 16 %}{% endif %}</button>
+          </form>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+      <div class="user-menu-group">
+        <div class="user-menu-label" id="theme-title">Appearance</div>
+        <div class="segmented theme-switch" role="group" aria-labelledby="theme-title">
+          <button type="button" data-theme-set="light" aria-pressed="false">{% icon "sun" 14 %} Light</button>
+          <button type="button" data-theme-set="system" aria-pressed="true">{% icon "monitor" 14 %} Auto</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">{% icon "moon" 14 %} Dark</button>
+        </div>
+      </div>
+      <div class="user-menu-group">
+        <button type="button" class="dropdown-item" data-install-app hidden>{% icon "download" 16 %} Install app</button>
+        <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#logout-dialog">{% icon "logout" 16 %} Log out</button>
+      </div>
+    </div>
+  </div>
+</aside>

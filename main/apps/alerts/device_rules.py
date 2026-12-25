@@ -4,7 +4,7 @@
   DEVICE_OFFLINE_ALERT_HOURS; resolved by its next check-in.
 - Battery low: opened at check-in when the battery is at LOW_BATTERY % or less and not
   charging (critical at 5 %); resolved once it charges or climbs 5 points above the mark.
-- SOS, place and tamper alerts are opened by their own modules through `open_alert`.
+- SOS and tamper alerts are opened by their own modules through `open_alert`.
 """
 
 import logging

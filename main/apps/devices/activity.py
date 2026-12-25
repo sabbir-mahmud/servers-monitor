@@ -148,48 +148,21 @@ def prune(batch_size: int = 5000) -> int:
 
 
 def summary(device: Device, day: date) -> dict:
-    """Screen time for the day and the week before it, top apps and websites that day."""
-    week = [day - timedelta(days=i) for i in range(6, -1, -1)]
-    per_day = dict(
-        ScreenTime.objects.filter(device=device, day__in=week)
-        .values("day")
-        .annotate(total=Sum("seconds"))
-        .values_list("day", "total")
-    )
-    longest = max(per_day.values(), default=0)
-    apps = list(
-        ScreenTime.objects.filter(device=device, day=day)
-        .values("app")
-        .annotate(seconds=Sum("seconds"))
-        .order_by("-seconds")[:12]
-    )
+    """Total screen time, top apps and websites on one day."""
+    used = ScreenTime.objects.filter(device=device, day=day)
+    apps = list(used.values("app").annotate(seconds=Sum("seconds")).order_by("-seconds")[:12])
     sites = list(
         WebActivity.objects.filter(device=device, day=day)
         .values("domain")
         .annotate(visits=Sum("visits"), seconds=Sum("seconds"))
         .order_by("-seconds", "-visits")[:50]
     )
-    top = max((a["seconds"] for a in apps), default=0)
-    for a in apps:
-        a["share"] = round(100 * a["seconds"] / top) if top else 0
     return {
         "day": day,
-        "total": per_day.get(day, 0),
-        "week": [
-            {
-                "day": d,
-                "seconds": per_day.get(d, 0),
-                "share": round(100 * per_day.get(d, 0) / longest) if longest else 0,
-            }
-            for d in week
-        ],  # fmt: skip
+        "total": used.aggregate(total=Sum("seconds"))["total"] or 0,
         "apps": apps,
         "sites": sites,
-        "users": list(
-            ScreenTime.objects.filter(device=device, day=day)
-            .values_list("os_user", flat=True)
-            .distinct()
-        ),
+        "users": list(used.order_by("os_user").values_list("os_user", flat=True).distinct()),
     }
 
 

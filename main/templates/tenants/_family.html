@@ -1,0 +1,42 @@
+{% load monitor %}{# A family as one table: a row per person, then a row per shared device. #}
+<div class="card ftable-card">
+<table class="table table-hover align-middle ftable">
+  <thead><tr><th scope="col">Name</th>{% if show_devices %}<th scope="col">Devices</th><th scope="col">Status</th><th scope="col">Last seen</th>{% if show_location %}<th scope="col">Location</th>{% endif %}{% endif %}<th><span class="visually-hidden">Open</span></th></tr></thead>
+  <tbody>
+  {% for p in shown %}{% with s=p.summary %}
+    <tr>
+      <td class="ft-name"><span class="ft-who">
+        <span class="avatar avatar-tone-{{ p.pk|avatar_tone }}" aria-hidden="true">{{ p.initials }}</span>
+        <span class="min-w-0"><a class="ft-link" href="{% url 'tenants:person_detail' p.pk %}">{{ p.name }}</a><span class="ft-sub">{{ p.get_kind_display }}{% if p.age is not None %}, {{ p.age }}{% endif %}</span></span>
+      </span></td>
+      {% if show_devices %}
+      <td class="ft-devices">{% if s.devices %}{% for d in s.devices|slice:":2" %}{% if not forloop.first %}, {% endif %}<a href="{% if d.is_paired %}{% url 'devices:detail' d.pk %}{% else %}{% url 'devices:pair' d.pk %}{% endif %}">{{ d.name }}</a>{% endfor %}{% if s.total > 2 %} and {{ s.total|add:"-2" }} more{% endif %}{% elif perms.devices.add_device %}<a class="ft-action" href="{% url 'devices:create' %}?person={{ p.pk }}">Add device<span class="visually-hidden"> for {{ p.name }}</span></a>{% else %}<span class="text-body-secondary">None</span>{% endif %}</td>
+      <td class="ft-status">{% if s.devices %}<span class="child-status status-{{ s.tone }}"><span class="status-dot" aria-hidden="true"></span>{% if s.attention|length == 1 and s.online and s.attention.0.attention == "Offline" %}{{ s.online }} of {{ s.total }} online{% elif s.attention|length == 1 %}{{ s.attention.0.attention }}{% elif s.attention %}{{ s.attention|length }} need a look{% elif s.online == s.total %}Online{% elif s.online %}{{ s.online }} of {{ s.total }} online{% else %}Waiting to pair{% endif %}</span>{% endif %}</td>
+      <td class="ft-seen">{% with d=s.last_active %}{% if d %}{% if d.state == "online" %}Now{% else %}{{ d.last_seen_at|ago }}{% endif %}{% endif %}{% endwith %}</td>
+      {% if show_location %}<td class="ft-where">{% with d=s.last_location %}{% if d %}<a href="{{ d|map_link }}" target="_blank" rel="noopener noreferrer">{{ d.location_at|ago }}<span class="visually-hidden">: open {{ p.name }}'s last location on a map (new tab)</span></a>{% endif %}{% endwith %}</td>{% endif %}
+      {% endif %}
+      <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td>
+    </tr>
+  {% endwith %}{% endfor %}
+  </tbody>
+  {% if show_devices and not query %}
+  <tbody>
+    <tr class="ft-group"><th scope="rowgroup" colspan="{% if show_location %}6{% else %}5{% endif %}"><span class="ft-group-in">Shared devices{% if perms.devices.add_device %}<a class="ft-action" href="{% url 'devices:create' %}">Add shared device</a>{% endif %}</span></th></tr>
+    {% for d in unassigned %}
+    <tr>
+      <td class="ft-name"><span class="ft-who">
+        <span class="avatar avatar-shared" aria-hidden="true">{% icon d|device_icon 17 %}</span>
+        <span class="min-w-0"><a class="ft-link" href="{% if d.is_paired %}{% url 'devices:detail' d.pk %}{% else %}{% url 'devices:pair' d.pk %}{% endif %}">{{ d.name }}</a><span class="ft-sub">{{ d.get_platform_display }}</span></span>
+      </span></td>
+      <td class="ft-devices"></td>
+      <td class="ft-status"><span class="child-status status-{% if d.attention == "Offline" %}critical{% elif d.attention %}warning{% elif d.state == "online" %}good{% else %}muted{% endif %}"><span class="status-dot" aria-hidden="true"></span>{{ d.attention|default:d.state_label }}</span></td>
+      <td class="ft-seen">{% if d.state == "online" %}Now{% elif d.is_paired and d.last_seen_at %}{{ d.last_seen_at|ago }}{% endif %}</td>
+      {% if show_location %}<td class="ft-where">{% if d.is_paired and d.has_location and d.location_at %}<a href="{{ d|map_link }}" target="_blank" rel="noopener noreferrer">{{ d.location_at|ago }}<span class="visually-hidden">: open {{ d.name }}'s last location on a map (new tab)</span></a>{% endif %}</td>{% endif %}
+      <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td>
+    </tr>
+    {% empty %}<tr class="ft-none"><td colspan="{% if show_location %}6{% else %}5{% endif %}">None yet.</td></tr>
+    {% endfor %}
+  </tbody>
+  {% endif %}
+</table>
+</div>

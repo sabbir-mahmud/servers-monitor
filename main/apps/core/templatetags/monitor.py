@@ -124,6 +124,10 @@ ICONS = {
     "qr": '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h7v-4"/>',
     "home": '<path d="M3 11 12 3l9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
     "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    "settings": '<path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+    "panel": '<rect width="18" height="18" x="3" y="3" rx="2.5"/><path d="M9 3v18"/>',
+    "x": '<path d="M18 6 6 18M6 6l12 12"/>',
+    "chevrons": '<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>',
     "switch": '<path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/>',
 }
 

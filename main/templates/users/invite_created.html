@@ -2,19 +2,24 @@
 {% load monitor %}
 {% block title %}Invitation created{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'users:list' %}">{% icon "arrow-left" 15 %} Users</a>
+<a class="back-link" href="{% url 'users:list' %}">{% icon "arrow-left" 15 %} Members</a>
 <div class="page-head"><div>
-  <h1 class="page-title">Invitation for {{ invite.email }}</h1>
-  <p class="page-sub">Role <span class="role-pill role-{{ invite.role }}">{{ invite.role_label }}</span> · works once · expires {{ invite.expires_at|date:"M j, H:i" }}</p>
+  <h1 class="page-title">Invitation created</h1>
+  <p class="page-sub">{% if email_enabled %}Emailed to {{ invite.email }}. You can also share the link yourself.{% else %}Copy the link now and send it yourself: it's shown only once.{% endif %}</p>
 </div></div>
-<div style="max-width: 46rem">
-  {% if email_enabled %}<div class="alert alert-success" role="status">{% icon "check" %}<div>Emailed to <b>{{ invite.email }}</b>. You can also share the link below.</div></div>
-  {% else %}<div class="alert alert-warning" role="status">{% icon "alert" %}<div><b>Copy the link now and send it yourself</b> (chat, email). It's shown only once; email isn't configured on this dashboard.</div></div>{% endif %}
-  <div class="card"><div class="card-body">
-    <div class="token-box"><code id="invite-link" class="text-break">{{ link }}</code>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-copy="#invite-link">{% icon "copy" %} <span data-copy-label>Copy</span></button></div>
-    <p class="small text-body-secondary mt-3 mb-0">Anyone with this link can create the account, so send it only to {{ invite.email }}. Revoke it from Users if it goes astray.</p>
-  </div></div>
-  <a class="btn btn-primary mt-3" href="{% url 'users:list' %}">Done</a>
+
+<div class="card ftable-card">
+  <div class="set-row">
+    <span class="set-name">Link</span>
+    <div class="set-control">
+      <div class="token-box"><code id="invite-link" class="text-break">{{ link }}</code>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-copy="#invite-link"><span data-copy-label>Copy</span></button></div>
+      <div class="form-text">Anyone with this link can join, so send it only to {{ invite.email }}. If it goes astray, revoke it on the Members page.</div>
+    </div>
+  </div>
+  <div class="set-row"><span class="set-name">For</span><div class="set-control">{{ invite.email }}</div></div>
+  <div class="set-row"><span class="set-name">Role</span><div class="set-control">{{ invite.role_label }}</div></div>
+  <div class="set-row"><span class="set-name">Expires</span><div class="set-control">{{ invite.expires_at|date:"j M, H:i" }}</div></div>
+  <div class="form-actions"><a class="btn btn-primary" href="{% url 'users:list' %}">Done</a></div>
 </div>
 {% endblock %}

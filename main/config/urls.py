@@ -54,7 +54,10 @@ urlpatterns = [
     ),
     path("invite/<str:token>/", user_views.AcceptInviteView.as_view(), name="accept_invite"),
     path("signup/", user_views.SignupView.as_view(), name="signup"),
-    path("account/", user_views.AccountView.as_view(), name="account"),
+    path("settings/", user_views.SettingsView.as_view(), name="settings"),
+    # Were two pages, "My account" and "Account settings".
+    path("account/", RedirectView.as_view(pattern_name="settings"), name="old_account"),
+    path("settings/account/", RedirectView.as_view(pattern_name="settings")),
     # Git push webhooks (public; each request is signed with the automation's secret).
     path("hooks/git/<uuid:pk>/", automation_views.webhook, name="automation_webhook"),
     # Git push webhooks (public; each request is signed with the project's secret).

@@ -11,7 +11,8 @@ SESSION_KEY = "account_id"
 # invitation, manage their own login, sign out.
 NO_ACCOUNT_OK = {
     "tenants:create",
-    "account",
+    "settings",
+    "old_account",
     "account_2fa",
     "logout",
     "login",

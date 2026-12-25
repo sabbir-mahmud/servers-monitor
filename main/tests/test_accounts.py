@@ -177,6 +177,29 @@ def test_invitations_expire_and_can_be_revoked(client, admin_user):
     assert client.get(reverse("accept_invite", args=["not-a-real-token"])).status_code == 404
 
 
+def test_members_page_is_one_table_with_open_invitations(client, admin_user):
+    client.force_login(admin_user)
+    url = reverse("users:list")
+    page = client.get(url).content.decode()
+    assert page.count("<table") == 1 and "(you)" in page and "Invitations" not in page
+    assert page.count(reverse("users:invite")) == 1  # one Invite button
+    invite, _ = Invitation.issue(acme(), "a@example.com", "viewer", admin_user)
+    page = client.get(url).content.decode()
+    assert page.count("<table") == 1 and "a@example.com" in page and "Expires " in page
+    assert reverse("users:invite_revoke", args=[invite.pk]) in page
+
+
+def test_member_page_offers_only_what_applies(client, admin_user, roles):
+    other = make_user("ops", role="viewer")
+    client.force_login(admin_user)
+    page = client.get(reverse("users:detail", args=[other.pk])).content.decode()
+    for action in ("role", "save", "reset_link", "deactivate", "remove"):
+        assert page.count(f'name="action" value="{action}"') == 1, action
+    assert 'value="reset_2fa"' not in page  # they have no authenticator
+    mine = client.get(reverse("users:detail", args=[admin_user.pk])).content.decode()
+    assert 'name="action"' not in mine and reverse("settings") in mine
+
+
 def test_reinviting_replaces_the_old_link(client, admin_user):
     client.force_login(admin_user)
     client.post(reverse("users:invite"), {"email": "dev@example.com", "role": "viewer"})
@@ -313,10 +336,10 @@ def test_change_own_password_keeps_this_session_only(client, roles):
     elsewhere = client.__class__()
     elsewhere.force_login(user)
     client.force_login(user)
-    resp = client.post(reverse("account"), {"change_password": "1", "old_password": GOOD_PASSWORD,
+    resp = client.post(reverse("settings"), {"action": "password", "old_password": GOOD_PASSWORD,
                                             "new_password1": "another-good-pass-7", "new_password2": "another-good-pass-7"})  # fmt: skip
     assert resp.status_code == 302
-    assert client.get(reverse("account")).status_code == 200
+    assert client.get(reverse("settings")).status_code == 200
     assert elsewhere.get(reverse("fleet:dashboard"), {"kind": "server"}).status_code == 302
 
 
@@ -325,7 +348,8 @@ def test_profile_email_must_be_unique(client, roles):
     me = make_user("me")
     client.force_login(me)
     resp = client.post(
-        reverse("account"), {"first_name": "", "last_name": "", "email": "A@example.com"}
+        reverse("settings"),
+        {"action": "profile", "first_name": "", "last_name": "", "email": "A@example.com"},
     )
     assert b"Another account already uses this email" in resp.content
 
@@ -334,4 +358,56 @@ def test_invite_page_while_signed_in_uses_auth_layout(client, admin_user):
     _, raw = Invitation.issue(acme(), "x@example.com", "Viewer", admin_user)
     client.force_login(admin_user)
     page = client.get(reverse("accept_invite", args=[raw])).content.decode()
-    assert "Join Acme" in page and "Sign out" in page and 'class="sidebar"' not in page
+    assert "Join Acme" in page and "Sign out" in page and 'id="sidebar"' not in page
+
+
+# ---------------------------------------------------------------- settings
+
+
+def test_one_settings_page_for_the_login_and_the_account(client, admin_user):
+    admin_user.memberships.update(role="owner")
+    client.force_login(admin_user)
+    url = reverse("settings")
+    for old in ("/account/", "/settings/account/"):
+        assert client.get(old)["Location"] == url
+    page = client.get(url).content.decode()
+    for action in ("profile", "password", "account"):
+        assert page.count(f'name="action" value="{action}"') == 1, action
+    assert 'value="leave"' not in page  # the only owner has nothing to press
+    assert '<details class="set-more">' in page
+    bad = client.post(url, {"action": "password", "old_password": "nope"}).content.decode()
+    assert '<details class="set-more" open>' in bad
+    client.post(url, {"action": "account", "name": "Acme Two"})
+    assert acme().__class__.objects.filter(name="Acme Two").exists()
+    assert client.post(url, {"action": "nonsense"}).status_code == 404
+
+
+def test_settings_actions_respect_the_role(client, admin_user, roles):
+    viewer = make_user("eve", role="viewer")
+    client.force_login(viewer)
+    url, account = reverse("settings"), viewer.memberships.get().account
+    assert 'value="account"' not in client.get(url).content.decode()
+    assert client.post(url, {"action": "account", "name": "Mine"}).status_code == 404
+    account.refresh_from_db()
+    assert account.name != "Mine"
+    client.post(url, {"action": "leave"})
+    assert not viewer.memberships.exists()
+
+
+def test_the_only_owner_cannot_leave(client, django_user_model):
+    from tests.conftest import add_member, make_account
+
+    boss = django_user_model.objects.create_user("solo-boss", "sb@example.com", GOOD_PASSWORD)
+    add_member(boss, "owner", make_account("Lone", "family"))
+    client.force_login(boss)
+    client.post(reverse("settings"), {"action": "leave"})
+    assert boss.memberships.count() == 1
+
+
+def test_settings_without_an_account_has_only_the_login_half(client, django_user_model):
+    client.force_login(
+        django_user_model.objects.create_user("lost", "l@example.com", GOOD_PASSWORD)
+    )
+    page = client.get(reverse("settings")).content.decode()
+    assert 'value="profile"' in page and 'value="leave"' not in page
+    assert client.post(reverse("settings"), {"action": "leave"}).status_code == 404

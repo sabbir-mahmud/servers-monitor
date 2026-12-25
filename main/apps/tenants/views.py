@@ -2,7 +2,6 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Prefetch
-from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -11,10 +10,9 @@ from django.views.generic import CreateView, DeleteView, DetailView, ListView, U
 
 from apps.audit.services import record
 from apps.core.mixins import StaffViewMixin
-from apps.users import accounts
 
 from . import services
-from .forms import AccountSettingsForm, PersonForm
+from .forms import PersonForm
 from .models import Membership, Person
 from .permissions import can_see_activity
 from .roles import KIND_HELP, Kind
@@ -30,7 +28,7 @@ class HomeView(LoginRequiredMixin, View):
             return redirect(reverse("fleet:dashboard") + "?kind=server")
         if account.has("people") and request.user.has_perm("tenants.view_person"):
             return redirect("tenants:people")
-        return redirect("tenants:settings")
+        return redirect("settings")
 
 
 def can_create_account(user) -> bool:
@@ -92,50 +90,6 @@ class SwitchAccountView(LoginRequiredMixin, View):
         return redirect("home")
 
 
-class AccountSettingsView(LoginRequiredMixin, View):
-    """The current account: its name and type, who owns it, leaving it."""
-
-    template_name = "tenants/settings.html"
-
-    def _context(self, request, form=None):
-        account = request.account
-        can_edit = request.user.has_perm("tenants.change_account")
-        return {
-            "account": account,
-            "form": form or (AccountSettingsForm(instance=account) if can_edit else None),
-            "can_edit": can_edit,
-            "owners": accounts.owners(account).select_related("user"),
-            "kind_help": KIND_HELP.get(account.kind, ""),
-            "is_last_owner": accounts.is_last_owner(request.membership),
-            "member_count": account.memberships.count(),
-        }
-
-    def get(self, request):
-        return render(request, self.template_name, self._context(request))
-
-    def post(self, request):
-        action = request.POST.get("action", "save")
-        if action == "leave":
-            name = request.account.name
-            try:
-                accounts.remove_member(request.membership, actor=request.user)
-            except accounts.AccountError as exc:
-                messages.error(request, str(exc))
-                return redirect("tenants:settings")
-            record(request, "account.leave", target=name)
-            messages.success(request, f"You left {name}.")
-            return redirect("home")
-        if not request.user.has_perm("tenants.change_account"):
-            raise Http404
-        form = AccountSettingsForm(request.POST, instance=request.account)
-        if not form.is_valid():
-            return render(request, self.template_name, self._context(request, form))
-        form.save()
-        record(request, "account.update", target=request.account.name, fields=form.changed_data)
-        messages.success(request, "Account saved.")
-        return redirect("tenants:settings")
-
-
 # --------------------------------------------------------------------------- people
 
 
@@ -150,6 +104,9 @@ def _with_devices(request, queryset):
     )
 
 
+SEARCH_FROM = 8  # a family smaller than this fits on one screen
+
+
 class PersonListView(StaffViewMixin, AccountScopedMixin, ListView):
     permission_required = "tenants.view_person"
     template_name = "tenants/people.html"
@@ -161,7 +118,7 @@ class PersonListView(StaffViewMixin, AccountScopedMixin, ListView):
 
     def get_context_data(self, **kwargs):
         from apps.devices import activity
-        from apps.devices.models import COMPUTERS, PHONES, Device, Platform, summarize
+        from apps.devices.models import Device, summarize
 
         ctx = super().get_context_data(**kwargs)
         show_devices = self.request.user.has_perm("devices.view_device")
@@ -188,10 +145,10 @@ class PersonListView(StaffViewMixin, AccountScopedMixin, ListView):
             query=query,
             unassigned=unassigned,
             show_devices=show_devices,
-            family=self.request.account.kind == "family",
-            totals=totals,
-            # Quick "add a device" buttons on a child with none yet.
-            platforms=[Platform(p) for p in (*PHONES, *COMPUTERS)],
+            family=self.request.account.kind == Kind.FAMILY,
+            searchable=bool(query) or len(people) >= SEARCH_FROM,
+            # A column only once there's something to put in it, for those who may see it.
+            show_location=bool(totals["last_location"]) and can_see_activity(self.request),
         )
         return ctx
 
@@ -231,7 +188,6 @@ class PersonDetailView(StaffViewMixin, AccountScopedMixin, DetailView):
             map=maps.for_device(located) if located else None,
             map_device=located,
             recent_places=recent,
-            has_phone=any(d.is_phone for d in summary["devices"]),
             now_ymd=timezone.localdate().strftime("%Y%m%d"),
             computers=[Platform(p) for p in COMPUTERS],
             phones=[Platform(p) for p in PHONES],

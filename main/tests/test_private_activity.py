@@ -13,8 +13,6 @@ from apps.devices.models import (
     Device,
     DeviceControls,
     DeviceLocation,
-    DevicePlace,
-    Place,
     ScreenTime,
     WebActivity,
 )
@@ -30,7 +28,7 @@ WIFI, ADDRESS = "HomeWifi-5G", "203.0.113.77"
 
 
 def give_device(account, kind="staff"):
-    """A paired computer with a location, screen time, a website and two alerts."""
+    """A paired computer with a location, screen time, a website and an SOS."""
     person = Person.objects.create(account=account, kind=kind, name="Jordan Lee")
     now = timezone.now()
     device = Device.objects.create(
@@ -45,16 +43,11 @@ def give_device(account, kind="staff"):
     ScreenTime.objects.create(device=device, day=today, os_user="j", app=APP, seconds=600)
     WebActivity.objects.create(device=device, day=today, os_user="j", browser="Chrome",
                                domain=SITE, visits=3, seconds=60)  # fmt: skip
-    place = Place.objects.create(account=account, name="Clinic", latitude=LAT, longitude=LON)
-    DevicePlace.objects.create(device=device, place=place, inside=True, changed_at=now)
     alert = {"account": account, "device": device, "severity": Severity.CRITICAL}
-    arrived = Alert.objects.create(
-        kind=AlertKind.PLACE, subject="a", message="Jordan Lee arrived at Clinic", **alert
-    )
     sos = Alert.objects.create(
         kind=AlertKind.SOS, message=f"SOS from Jordan Lee at {LAT}, {LON}", **alert
     )
-    return person, device, arrived, sos
+    return person, device, sos
 
 
 def pages(person, device):
@@ -67,7 +60,7 @@ def pages(person, device):
     ]
 
 
-SECRETS = (LAT, LAT[:7], SITE, APP, WIFI, ADDRESS, "Clinic", "openstreetmap")
+SECRETS = (LAT, LAT[:7], SITE, APP, WIFI, ADDRESS, "openstreetmap")
 
 
 @pytest.mark.parametrize("role", ["operator", "viewer"])
@@ -75,7 +68,7 @@ SECRETS = (LAT, LAT[:7], SITE, APP, WIFI, ADDRESS, "Clinic", "openstreetmap")
 def test_operators_and_viewers_see_health_but_no_private_activity(
     client, django_user_model, role, htmx
 ):
-    person, device, arrived, sos = give_device(acme())
+    person, device, sos = give_device(acme())
     user = django_user_model.objects.create_user("onlooker", password="x")
     add_member(user, role)
     client.force_login(user)
@@ -86,32 +79,27 @@ def test_operators_and_viewers_see_health_but_no_private_activity(
         # The search box repeats what the person typed themselves; look at the rest.
         html = response.content.decode().replace(f"q={LAT}", "")
         assert [s for s in SECRETS if s in html] == [], url
-    assert client.get(reverse("devices:places")).status_code == 403
     page = client.get(pages(person, device)[0]).content.decode()
     assert "jordan-pc" in page and "are private" in page
-    # The emergency itself is still shown; the arrival can't be reached by its id.
+    # The emergency itself is still shown.
     assert "SOS from Jordan Lee" in client.get(reverse("alerts:list")).content.decode()
-    if role == "operator":
-        ack = client.post(reverse("alerts:acknowledge", args=[arrived.pk]))
-        assert ack.status_code == 404
     assert not AuditLog.objects.filter(action="activity.view").exists()  # they saw nothing
 
 
 def test_a_superuser_with_a_viewer_role_sees_no_private_activity(client, django_user_model):
-    person, device, _, _ = give_device(acme())
+    person, device, _ = give_device(acme())
     root = django_user_model.objects.create_superuser("ops", "ops@example.com", "x")
     add_member(root, "viewer")
     client.force_login(root)
     for url in pages(person, device):
         html = client.get(url).content.decode().replace(f"q={LAT}", "")
         assert [s for s in SECRETS if s in html] == [], url
-    assert client.get(reverse("devices:places")).status_code == 403
     listed = admin_site.get_model_admin(Alert).get_queryset(type("R", (), {"user": root})())
     assert not listed.exists()  # Django's admin lists no device alerts of any account
 
 
 def test_managers_see_activity_and_looking_is_audited_once_a_day(client, admin_user):
-    person, device, _, _ = give_device(acme())
+    person, device, _ = give_device(acme())
     client.force_login(admin_user)
     url = pages(person, device)[0]
     html = client.get(url).content.decode()
@@ -125,9 +113,8 @@ def test_managers_see_activity_and_looking_is_audited_once_a_day(client, admin_u
     client.get(url)
     assert rows.count() == 2  # a new day, a new entry
     client.get(reverse("tenants:people"))
-    client.get(reverse("devices:places"))
     assert set(rows.values_list("target", flat=True)) == {
-        "Jordan Lee", "Everyone (People)", "Everyone (Places)",
+        "Jordan Lee", "Everyone (People)",
     }  # fmt: skip
 
 
@@ -135,7 +122,7 @@ def test_a_solo_developers_own_device_is_not_audited(client, django_user_model):
     solo = make_account("Me", kind="solo")
     me = django_user_model.objects.create_user("me", password="x")
     add_member(me, "owner", solo)
-    _, device, _, _ = give_device(solo)
+    _, device, _ = give_device(solo)
     Device.objects.filter(pk=device.pk).update(person=None)
     client.force_login(me)
     assert SITE in client.get(reverse("devices:detail", args=[device.pk])).content.decode()
@@ -176,4 +163,4 @@ def test_the_rest_api_is_gone(client, admin_user):
     client.force_login(admin_user)
     for path in ("/api/v1/servers/", "/api/v1/jobs/", "/metrics", "/account/tokens/"):
         assert client.get(path).status_code == 404, path
-    assert client.get(reverse("account")).status_code == 200
+    assert client.get(reverse("settings")).status_code == 200

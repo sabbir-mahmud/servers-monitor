@@ -16,10 +16,12 @@ names); upgrading gets the relay backlog fixes below.
 - **The REST API, API tokens and Prometheus `/metrics`.** Machines and the dashboard talk
   only through the relay. **Upgrading deletes the token table**, and scripts that used
   `/api/v1/` or `/metrics` stop working. `API_RATE_LIMIT` is ignored.
+- **Places** (arrival, departure and "hasn't arrived" alerts), from earlier 3.0 builds.
+  **Upgrading deletes saved places and their alerts.** Device location and its history stay.
 
 ### Security
 
-- **Location, places, screen time, websites, Wi-Fi names and network addresses are only for
+- **Location, screen time, websites, Wi-Fi names and network addresses are only for
   owners, admins and guardians.** Before, every Operator and Viewer of an account could open
   them. Superusers need one of those roles too, and Django's admin no longer lists device
   alerts. An SOS still shows to everyone, without the location for other roles.
@@ -36,6 +38,24 @@ names); upgrading gets the relay backlog fixes below.
   on People, also before anyone is added. **Alerts** filter by person or shared devices,
   **Notifications** no longer ask about servers, applications and environments, and the
   **Audit log** is in plain words. People added earlier have no age until you edit them.
+- **Simpler People page.** A family is one table: each person with their devices, status and
+  when they were last seen, then the shared devices. A person's own page matches:
+  their devices in a table, then a map and their latest locations once there are any. So does
+  a device's page: tables for how it is now, its locations, activity, controls and details.
+  **Alerts** is one table too: what happened and to whom, how serious, when, and its state.
+  **Notifications** lists your channels and the recent messages the same way, with one
+  **Add channel** button; deleting a channel is on its edit page.
+  **Members** is one table, with open invitations at the bottom. A member's
+  page and the invite form use the same rows. **Audit log** is one table, filtered by action
+  with a select.
+- **One Settings page.** *My account* and *Account settings* are now `/settings/`: your
+  profile, sign-in, this account and your other accounts. The old addresses redirect.
+  Save buttons appear once you change something. The two-factor page matches.
+- **New sidebar.** Links sit under short section labels, always visible. It collapses to a rail
+  of icons (remembered per browser), and on phones it's a drawer with a top bar and an alert
+  bell. One menu at the foot holds your account, **switching accounts**, appearance, Install
+  app and Log out. Superusers no longer see links
+  to features the account type doesn't have.
 - **Android phone controls (NexGuard app 1.2).** A child's or staff member's Android
   phone (or your own, solo) gets screen time, websites visited, adult-site blocking,
   SafeSearch and block/allow lists, like a computer, plus **Beep** (rings for 30 s, even
@@ -110,16 +130,13 @@ names); upgrading gets the relay backlog fixes below.
 - **Device alerts**: a computer or phone not reporting for `DEVICE_OFFLINE_ALERT_HOURS`
   (4), and battery low and not charging (15 %, critical at 5 %). Channels get a "Device
   alerts" switch, on by default.
-- **Places**: name Home or School on a map (coordinates, a map link, or where a device is
-  now) and hear "Sara arrived at School" and "Sara left Home", plus "hasn't arrived by
-  08:30" on chosen days. Announced once; coarse fixes and edge wobble are ignored.
 - **SOS** in the phone app: press and hold to send a critical alert with a map link to
   where the phone is, through the relay; "I'm OK" closes it.
 - **Public status pages**, served by the dashboard at `/status/<name>/`: current state, 90
   days of daily uptime, incidents and maintenance for chosen applications. No sign-in for
   visitors, nothing to publish, no URLs or error text shown.
 - **Weekly report** to channels that ask for it (on by default for new ones), Sundays at
-  18:00: screen time, top apps and sites and arrivals per person, quiet devices,
+  18:00: screen time, top apps and sites per person, quiet devices,
   application uptime and server alerts.
 - **Tamper alerts**: the device agent tells the dashboard when it's uninstalled and when
   someone edited its blocked-sites list (it puts it back); dropping from the protected

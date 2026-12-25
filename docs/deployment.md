@@ -138,9 +138,9 @@ push, once per device). Browsers only allow both on HTTPS or `localhost`.
 
 ## 5. First steps
 
-1. Sign in, open **My account** (bottom of the sidebar) and add your email.
+1. Sign in, open **Settings** (in the sidebar) and add your email.
 2. **Servers → Add server**, then run the verified command it shows on that server.
-3. **Incidents → Notifications → Add Telegram** so alerts reach your phone.
+3. **Notifications → Add channel → Telegram** so alerts reach your phone.
 4. **Applications → Add application** for each site or API health URL.
 5. **Administration → Users → Invite someone** for your team.
 

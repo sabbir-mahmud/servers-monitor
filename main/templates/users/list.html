@@ -5,37 +5,41 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">Members</h1>
-    <p class="page-sub">Who can sign in to {{ ACCOUNT.name }}, and what they can do here. People join through invitations; removing someone only removes their access to this account.</p>
+    <p class="page-sub">Who can sign in to {{ ACCOUNT.name }}.</p>
   </div>
   {% if perms.users.add_user %}<div class="page-actions"><a class="btn btn-primary" href="{% url 'users:invite' %}">{% icon "plus" %} Invite someone</a></div>{% endif %}
 </div>
 
-<div class="card mb-3"><div class="table-responsive"><table class="table table-hover align-middle">
-  <thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Last sign-in</th><th class="num">Member since</th></tr></thead>
+<div class="card ftable-card">
+<table class="table table-hover align-middle ftable">
+  <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Last sign-in</th><th><span class="visually-hidden">Open</span></th></tr></thead>
   <tbody>
   {% for m in members %}{% with u=m.user %}
-    <tr {% if not u.is_active %}class="row-muted"{% endif %}>
-      <td>{% if perms.users.change_user %}<a class="text-reset" href="{% url 'users:detail' u.pk %}">{% include "users/_person.html" with u=u %}</a>{% else %}{% include "users/_person.html" with u=u %}{% endif %}</td>
-      <td><span class="role-pill role-{{ m.role }}">{{ m.role_label }}</span></td>
-      <td>{% if u.is_active %}<span class="status status-good"><span class="status-dot"></span>Active</span>{% else %}<span class="status status-muted"><span class="status-dot"></span>Deactivated</span>{% endif %}</td>
-      <td class="text-body-secondary">{% if u.last_login %}{{ u.last_login|ago }}{% else %}never{% endif %}</td>
-      <td class="num text-body-secondary">{{ m.created_at|date:"M j, Y" }}</td>
+    <tr>
+      <td class="ft-name"><span class="ft-who">
+        <span class="avatar avatar-tone-{{ u.pk|avatar_tone }}" aria-hidden="true">{{ u.initials }}</span>
+        <span class="min-w-0">{% if perms.users.change_user %}<a class="ft-link" href="{% url 'users:detail' u.pk %}">{{ u.display_name }}</a>{% else %}<span class="fw-semibold">{{ u.display_name }}</span>{% endif %}{% if u.pk == request.user.pk %} <span class="mb-you">(you)</span>{% endif %}<span class="ft-sub">{{ u.email|default:u.get_username }}</span></span>
+      </span></td>
+      <td class="mb-role">{{ m.role_label }}</td>
+      <td class="ft-status"><span class="child-status status-{% if u.is_active %}good{% else %}muted{% endif %}"><span class="status-dot" aria-hidden="true"></span>{% if u.is_active %}Active{% else %}Deactivated{% endif %}</span></td>
+      <td class="ft-seen">{% if u.last_login %}{{ u.last_login|ago }}{% else %}Never{% endif %}</td>
+      <td class="ft-go" aria-hidden="true">{% if perms.users.change_user %}{% icon "chevron" 16 %}{% endif %}</td>
     </tr>
   {% endwith %}{% endfor %}
   </tbody>
-</table></div></div>
-
-{% if invitations %}
-<div class="card"><div class="card-header">{% icon "send" 17 %} Invitations</div>
-  <div class="table-responsive"><table class="table table-sm align-middle">
-    <thead><tr><th>Email</th><th>Role</th><th>Invited by</th><th>Status</th><th></th></tr></thead>
-    <tbody>{% for i in invitations %}
-      <tr><td class="fw-medium">{{ i.email }}</td><td><span class="role-pill role-{{ i.role }}">{{ i.role_label }}</span></td>
-        <td class="text-body-secondary">{{ i.invited_by.display_name|default:"—" }} · {{ i.created_at|ago }}</td>
-        <td>{% if i.state == "pending" %}<span class="status status-info"><span class="status-dot"></span>Expires {{ i.expires_at|date:"M j" }}</span>{% else %}<span class="status status-muted"><span class="status-dot"></span>Expired</span>{% endif %}</td>
-        <td class="text-end">{% if perms.users.add_user %}<form method="post" action="{% url 'users:invite_revoke' i.pk %}">{% csrf_token %}<button class="btn btn-sm btn-link">Revoke</button></form>{% endif %}</td></tr>
-    {% endfor %}</tbody>
-  </table></div>
+  {% if invitations %}
+  <tbody>
+    <tr class="ft-group"><th colspan="5" scope="rowgroup">Invitations</th></tr>
+    {% for i in invitations %}
+    <tr>
+      <td class="ft-name"><span class="fw-semibold">{{ i.email }}</span><span class="ft-sub">Invited {{ i.created_at|ago }}{% if i.invited_by %} by {{ i.invited_by.display_name }}{% endif %}</span></td>
+      <td class="mb-role">{{ i.role_label }}</td>
+      <td class="ft-status"><span class="child-status status-muted"><span class="status-dot" aria-hidden="true"></span>{% if i.state == "pending" %}Expires {{ i.expires_at|date:"j M" }}{% else %}Expired{% endif %}</span></td>
+      <td class="mb-revoke" colspan="2">{% if perms.users.add_user %}<form method="post" action="{% url 'users:invite_revoke' i.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" aria-label="Revoke the invitation for {{ i.email }}">Revoke</button></form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  {% endif %}
+</table>
 </div>
-{% endif %}
 {% endblock %}

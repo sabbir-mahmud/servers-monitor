@@ -1,0 +1,8 @@
+{# One setting: its name on the left, the control on the right. #}
+<div class="set-row">
+  <label class="set-name" for="{{ field.id_for_label }}">{{ field.label }}</label>
+  <div class="set-control">{{ field }}
+    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+    {% for e in field.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
+  </div>
+</div>

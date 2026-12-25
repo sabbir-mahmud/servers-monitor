@@ -51,7 +51,7 @@ ROLE_HELP = {
     Role.OWNER: "Everything, including the account itself. Every account keeps at least one.",
     Role.ADMIN: "Everything except the account itself: servers, credentials, members, "
     "notifications, shell, audit log.",
-    Role.GUARDIAN: "A second parent: sees and manages people, devices, places and alerts, and "
+    Role.GUARDIAN: "A second parent: sees and manages people, devices and alerts, and "
     "invites family members. Never servers.",
     Role.OPERATOR: "Runs actions, acknowledges alerts, mutes and edits apps. Doesn't see the "
     "audit log, or anyone's location, screen time or websites.",
@@ -66,7 +66,7 @@ PEOPLE_VIEW = ["tenants.view_person"]
 PEOPLE_MANAGE = ["tenants.add_person", "tenants.change_person", "tenants.delete_person"]
 OWNER_ONLY = ["tenants.change_account"]
 DEVICES_VIEW = ["devices.view_device"]
-# Where people are and what they do: location, places, screen time, websites. Only for the
+# Where people are and what they do: location, screen time, websites. Only for the
 # roles that manage people; everyone else sees a device's health. Check it with
 # permissions.can_see_activity(), which a superuser doesn't pass by default.
 ACTIVITY_VIEW = "devices.view_activity"
