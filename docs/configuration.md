@@ -72,7 +72,7 @@ the defaults when a variable is unset.
 | `MONITOR_OFFLINE_AFTER_INTERVALS` | `6` | …and **Offline** after this many. |
 | `MONITOR_GRACE_SECONDS` | `10` | Network jitter allowance added to both. |
 | `MONITOR_METRIC_RETENTION_DAYS` | `14` | Raw metric samples and application check history kept this long. |
-| `ROLLUP_RETENTION_DAYS` | `400` | Hourly server rollups and daily application uptime kept this long: charts up to 90 days, per-mount disk forecasts and status-page history. About 24 rows per server per day. |
+| `ROLLUP_RETENTION_DAYS` | `400` | Hourly server rollups and daily application uptime kept this long: charts up to 90 days, per-mount disk forecasts and 90-day uptime. About 24 rows per server per day. |
 | `DEVICE_ACTIVITY_DAYS` | `30` | Screen time and websites of children's and staff computers kept this long. Deleted with the device. |
 | `DEVICE_GEOIP_URL` | DB-IP City Lite, `{month}` filled in | Free city-level IP database the relay fetches about monthly (~60 MB). Computers now check in through the relay, so the dashboard never sees their address and nothing is looked up: set it to empty to skip the download. |
 | `RELAY_REST_URL` | `https://<Upstash host>` | Where phones reach the relay over Upstash's HTTPS REST API. Taken from `REDIS_URL` when that's Upstash. Phones need it: without Upstash they can't be paired. |
@@ -111,7 +111,7 @@ Notification channels are configured in the UI, not here.
 
 | Variable | Default | Description |
 |---|---|---|
-| `ALLOW_SIGNUP` | `False` | Public sign-up: anyone can create their own account (parent, solo developer or company) and becomes its owner. Accounts never see each other's data. Signed-in members can also create further accounts. Off: people join by invitation, and only superusers create accounts. |
+| `ALLOW_SIGNUP` | `False` | Public sign-up: anyone can create their own account (parent, developers or company) and becomes its owner. Accounts never see each other's data. Signed-in members can also create further accounts. Off: people join by invitation, and only superusers create accounts. |
 | `REQUIRE_2FA_FOR_ADMINS` | `True` | Owners and admins of solo-developer and company accounts (they can run commands on servers), and superusers, must set up an authenticator app. Parents and everyone else can opt in under *Settings*. |
 | `INVITATION_DAYS` | `7` | Lifetime of invitation links. |
 | `PASSWORD_RESET_TIMEOUT` | `7200` | Lifetime of password-reset links, in seconds. |

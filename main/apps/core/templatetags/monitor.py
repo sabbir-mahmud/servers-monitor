@@ -30,6 +30,23 @@ COMMAND_BADGES = {
     "cancelled": ("muted", "–", "Cancelled"),
     "waiting": ("muted", "⋯", "Waiting"),
 }
+RUN_BADGES = {
+    "waiting": ("warning", "⋯", "Needs approval"),
+    "queued": ("info", "○", "Queued"),
+    "running": ("info", "◔", "Running"),
+    "succeeded": ("good", "✓", "Succeeded"),
+    "failed": ("critical", "✕", "Failed"),
+    "rejected": ("muted", "–", "Rejected"),
+    "skipped": ("muted", "–", "Skipped"),
+}
+JOB_BADGES = {  # Job.outcome
+    "running": ("info", "◔", "Running"),
+    "succeeded": ("good", "✓", "Succeeded"),
+    "failed": ("critical", "✕", "Failed"),
+    "halted": ("critical", "✕", "Stopped"),
+    "cancelled": ("muted", "–", "Cancelled"),
+    "none": ("muted", "–", "No servers"),
+}
 MONITOR_BADGES = {
     "up": ("good", "●", "Up"),
     "degraded": ("warning", "◐", "Slow"),
@@ -144,6 +161,21 @@ def icon(name, size=18):
 
 
 @register.simple_tag
+def state(kind, value):
+    """A dot and a word, for tables: the same tones and labels as the badges."""
+    badges = {"health": HEALTH_BADGES, "service": SERVICE_BADGES,
+              "command": COMMAND_BADGES, "monitor": MONITOR_BADGES,
+              "run": RUN_BADGES, "job": JOB_BADGES}[kind]  # fmt: skip
+    tone, _, label = badges.get(value, ("muted", "", str(value).capitalize()))
+    return format_html(
+        '<span class="child-status status-{}"><span class="status-dot" aria-hidden="true"></span>'
+        "{}</span>",
+        tone,
+        label,
+    )
+
+
+@register.simple_tag
 def health_badge(health):
     return _badge(HEALTH_BADGES, health)
 
@@ -187,15 +219,6 @@ def map_link(obj) -> str:
 def device_icon(device_or_platform):
     platform = getattr(device_or_platform, "platform", device_or_platform)
     return "phone" if platform in ("android", "ios") else "laptop"
-
-
-@register.filter
-def status_counts(rows) -> dict:
-    """{status: how many} for a list of dashboard rows (each has .status)."""
-    counts = {}
-    for r in rows:
-        counts[r.status] = counts.get(r.status, 0) + 1
-    return counts
 
 
 @register.filter
@@ -277,45 +300,7 @@ def sub(value, other):
         return ""
 
 
-@register.filter
-def pct_tone(value):
-    """good / warning / critical for a percentage, the same thresholds as meters and rings."""
-    return "muted" if value is None else _tone(float(value))
-
-
-@register.simple_tag
-def trendline(points, start, end):
-    """A bare line for a metric tile: no axes, no labels, just the shape of the last hour.
-    Decorative (the tile prints the number), so it's hidden from assistive tech."""
-    if len(points or ()) < 2:
-        return mark_safe('<div class="trend trend-empty" aria-hidden="true"></div>')
-    span = max(1, end - start)
-    pts = " ".join(
-        f"{(t - start) / span * TREND_W:.1f},{TREND_H - min(v, 100) / 100 * TREND_H:.1f}"
-        for t, v in points
-    )
-    # format_html escapes its arguments to strings first, so numbers are formatted here.
-    first_x = f"{(points[0][0] - start) / span * TREND_W:.1f}"
-    last_x = f"{(points[-1][0] - start) / span * TREND_W:.1f}"
-    return format_html(
-        '<svg class="trend" viewBox="0 0 {w} {h}" preserveAspectRatio="none" aria-hidden="true">'
-        '<polygon class="trend-area" points="{first},{h} {pts} {last},{h}"/>'
-        '<polyline class="trend-line" points="{pts}" vector-effect="non-scaling-stroke"/></svg>',
-        w=TREND_W,
-        h=TREND_H,
-        pts=pts,
-        first=first_x,
-        last=last_x,
-    )
-
-
 TREND_W, TREND_H = 200, 40
-
-
-@register.filter
-def count_state(items, state):
-    """How many service dicts are in `state` (e.g. "up")."""
-    return sum(1 for i in items or () if i.get("state") == state)
 
 
 @register.filter

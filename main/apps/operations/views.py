@@ -9,7 +9,7 @@ from apps.tenants.scoping import AccountScopedMixin, get_scoped_or_404
 
 from . import services
 from .forms import JobForm
-from .models import ACTIVE_STATUSES, Command, CommandStatus, Job
+from .models import ACTIVE_STATUSES, Command, CommandStatus, Job, JobState
 
 
 class JobListView(StaffViewMixin, AccountScopedMixin, ListView):
@@ -25,6 +25,7 @@ class JobListView(StaffViewMixin, AccountScopedMixin, ListView):
             .select_related("created_by", "automation")
             .annotate(
                 total=Count("commands"),
+                held=Count("commands", filter=Q(commands__status=CommandStatus.WAITING)),
                 active=Count("commands", filter=Q(commands__status__in=ACTIVE_STATUSES)),
                 ok=Count("commands", filter=Q(commands__status=CommandStatus.SUCCEEDED)),
                 bad=Count(
@@ -46,11 +47,31 @@ class JobListView(StaffViewMixin, AccountScopedMixin, ListView):
 
         ctx = super().get_context_data(**kwargs)
         ctx["tab"] = "activity"
+        for job in ctx["object_list"]:
+            job.outcome, job.outcome_note = _outcome(job)
         ctx["waiting"] = list(
             Run.objects.filter(automation__account=self.request.account, status=RunStatus.WAITING)
             .select_related("automation", "requested_by").order_by("created_at")[:20]
         )  # fmt: skip
         return ctx
+
+
+def _outcome(job) -> tuple[str, str]:
+    """How a job in the list went, in a word and a count of its servers."""
+    n = job.total
+    servers = f"{n} server{'s' * (n != 1)}"
+    if not n:
+        return "none", ""
+    if job.state == JobState.HALTED:
+        return "halted", f"{job.bad} of {n} failed" if job.bad else f"{job.ok} of {n} done"
+    if job.active or job.held:
+        note = f"{job.ok + job.bad} of {n} done"
+        return "running", note + (f", {job.bad} failed" if job.bad else "")
+    if job.bad:
+        return "failed", servers if job.bad == n else f"{job.bad} of {n} servers"
+    if job.ok == n:
+        return "succeeded", servers
+    return "cancelled", f"{job.ok} of {n} done" if job.ok else servers
 
 
 class JobCreateView(StaffViewMixin, AccountScopedMixin, FormView):

@@ -13,15 +13,15 @@
         {% if form.non_field_errors %}<div class="alert alert-danger mb-0" role="alert">{% icon "alert" %}<div>{{ form.non_field_errors|join:" " }}</div></div>{% endif %}
         <div>
           <label class="form-label" for="id_email">Email</label>
-          <div class="input-icon">{% icon "user" 16 %}{{ form.email }}</div>
+          <div class="input-icon">{{ form.email }}</div>
           {% for e in form.email.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
         </div>
-        <button class="btn btn-primary btn-lg w-100 login-submit"><span class="spinner" aria-hidden="true"></span><span class="login-submit-label">Send reset link</span></button>
+        <button class="btn btn-primary w-100 login-submit"><span class="spinner" aria-hidden="true"></span><span class="login-submit-label">Send reset link</span></button>
       </form>
       {% else %}
-      <div class="card"><div class="card-body"><div class="steps">
-        <div class="step"><span class="step-num"></span><div><h2>Ask an administrator</h2><p class="mb-0">They open <b>Users</b>, pick your account and press <b>Create reset link</b>.</p></div></div>
+      <div class="steps">
+        <div class="step"><span class="step-num"></span><div><h2>Ask an administrator</h2><p class="mb-0">They open <b>Members</b>, pick your account and press <b>Create reset link</b>.</p></div></div>
         <div class="step"><span class="step-num"></span><div><h2>Open the link</h2><p class="mb-0">It works once and expires after a couple of hours. Choose a new password and sign in.</p></div></div>
-      </div></div></div>
+      </div>
       {% endif %}
 {% endblock %}

@@ -199,7 +199,7 @@ document.addEventListener("submit", (e) => {
   btn.classList.add("is-loading");
   btn.setAttribute("aria-busy", "true");
   const label = btn.querySelector(".login-submit-label");
-  if (label) label.textContent = "Signing in…";
+  if (label) label.textContent = form.dataset.loadingForm || "One moment…";
 });
 
 // Forms that change something irreversible ask first.
@@ -268,6 +268,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const sync = (panel) => panel.querySelectorAll("[data-sort-set]").forEach((b) =>
     b.setAttribute("aria-pressed", String(b.dataset.sortSet === panel.dataset.sort)));
   document.addEventListener("click", (e) => {
+    const all = e.target.closest("[data-show-all]");
+    if (all) { all.closest("[data-sort]").toggleAttribute("data-all"); return; }
     const btn = e.target.closest("[data-sort-set]");
     const panel = btn && btn.closest("[data-sort]");
     if (!panel) return;
@@ -402,12 +404,9 @@ document.addEventListener("DOMContentLoaded", () => {
   let suggested = "";
   let touched = name.value.trim() !== "";
   const suggest = () => {
-    const platform = form.querySelector("input[name=platform]:checked");
-    const person = form.querySelector("input[name=person]:checked");
+    const platform = form.querySelector("select[name=platform]");
     const select = form.querySelector("select[name=person]");
-    let who = "";
-    if (person && person.value) who = person.closest("label").querySelector("[data-person-name]").textContent.trim();
-    else if (select && select.value) who = select.options[select.selectedIndex].text.trim();
+    const who = select && select.value ? select.options[select.selectedIndex].text.trim() : "";
     const noun = platform ? nouns[platform.value] || "device" : "device";
     const owner = who ? (who.split(/\s+/)[0] + (/s$/i.test(who.split(/\s+/)[0]) ? "'" : "'s")) : form.dataset.sharedPrefix;
     const next = `${owner} ${noun}`;
@@ -418,17 +417,6 @@ document.addEventListener("DOMContentLoaded", () => {
   name.addEventListener("input", () => { touched = name.value !== suggested; });
   form.addEventListener("change", (e) => { if (e.target.name === "platform" || e.target.name === "person") suggest(); });
   if (!touched) suggest(); else suggested = "";
-});
-
-// Server form: interval presets fill the number box; the matching preset stays highlighted.
-document.addEventListener("DOMContentLoaded", () => {
-  const presets = document.querySelectorAll("[data-interval]");
-  if (!presets.length) return;
-  const input = document.getElementById(presets[0].dataset.target);
-  const sync = () => presets.forEach((b) => b.classList.toggle("is-active", b.dataset.interval === String(input.value)));
-  presets.forEach((b) => b.addEventListener("click", () => { input.value = b.dataset.interval; sync(); }));
-  input.addEventListener("input", sync);
-  sync();
 });
 
 // Device controls: the header tiles and list counts follow the switches as they change, the
@@ -496,7 +484,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 // Automation form: show only the fields of the chosen kind (action / script / deploy).
 function syncKind(form) {
-  const kind = form.querySelector("input[name=kind]:checked")?.value || "action";
+  const kind = form.elements.kind?.value || "action";
   form.querySelectorAll("[data-kind-section]").forEach((el) => { el.hidden = el.dataset.kindSection !== kind; });
 }
 document.addEventListener("DOMContentLoaded", () => document.querySelectorAll("[data-kind-form]").forEach(syncKind));
@@ -504,25 +492,16 @@ document.addEventListener("change", (e) => {
   if (e.target.name === "kind" && e.target.closest("[data-kind-form]")) syncKind(e.target.closest("[data-kind-form]"));
 });
 
-// Code editors (scripts, deploy steps): a line count, and Tab indents. Esc then Tab, or
+// Code editors (scripts, deploy steps): Tab indents. Esc then Tab, or
 // Shift+Tab, still moves focus out, so the box never traps the keyboard.
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("textarea.script-editor").forEach((ta) => {
-    const out = document.querySelector(`[data-lines-for="${ta.id}"]`);
-    const count = () => {
-      if (!out) return;
-      const n = ta.value ? ta.value.replace(/\n$/, "").split("\n").length : 0;
-      out.textContent = `${n} line${n === 1 ? "" : "s"}`;
-    };
     let escaped = false;
-    ta.addEventListener("input", count);
-    count();
     ta.addEventListener("keydown", (e) => {
       if (e.key === "Escape") { escaped = true; return; }
       if (e.key === "Tab" && !e.shiftKey && !escaped) {
         e.preventDefault();
         ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end");
-        count();
       }
       escaped = false;
     });

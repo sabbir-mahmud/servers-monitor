@@ -1,0 +1,21 @@
+{% load monitor %}
+{# One setting of an application. app.js hides the rows that don't apply to the chosen type. #}
+<div class="set-row form-field" data-kinds="{{ field.field.widget.attrs|get_item:'data-kinds' }}">
+  {% if field.widget_type == "checkbox" %}
+  <span class="set-name">{% if field.name == "is_enabled" %}Status{% endif %}</span>
+  <div class="set-control set-checks">{% include "alerts/_field.html" %}</div>
+  {% elif field.name == "probe_servers" %}
+  <span class="set-name" id="probes-label">{{ field.label }}</span>
+  <div class="set-control" role="group" aria-labelledby="probes-label">
+    <div class="set-inline">{% for cb in field %}<label class="set-tick">{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}</div>
+    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+    {% for e in field.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
+  </div>
+  {% else %}
+  <label class="set-name" for="{{ field.id_for_label }}"{% if field.name == "target" %} data-target-label{% endif %}>{{ field.label }}</label>
+  <div class="set-control">{{ field }}
+    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+    {% for e in field.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
+  </div>
+  {% endif %}
+</div>

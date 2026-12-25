@@ -5,7 +5,7 @@ from django import forms
 
 from apps.tenants.scoping import AccountFormMixin
 
-from .models import DnsType, Kind, Method, Monitor, StatusPage
+from .models import DnsType, Kind, Method, Monitor
 
 ALL = {k.value for k in Kind}
 PROBED = ALL - {Kind.HEARTBEAT}
@@ -83,7 +83,7 @@ def _parse_headers(text: str) -> dict:
 
 class MonitorForm(AccountFormMixin, forms.ModelForm):
     port = forms.IntegerField(required=False, min_value=1, max_value=65535, label="Port")
-    tls = forms.BooleanField(required=False, label="Complete a TLS handshake",
+    tls = forms.BooleanField(required=False, label="Use TLS",
                              help_text="Also checks the certificate and warns before it expires.")  # fmt: skip
     record_type = forms.ChoiceField(choices=DnsType.choices, initial=DnsType.A, required=False,
                                     label="Record type")  # fmt: skip
@@ -104,7 +104,7 @@ class MonitorForm(AccountFormMixin, forms.ModelForm):
         help_text="Extra time allowed before a missing ping counts as down.",
     )  # fmt: skip
     keyword_absent = forms.BooleanField(
-        required=False, label="Down if the keyword appears (instead of when it's missing)",
+        required=False, label="Down when the keyword appears, not when it's missing",
         help_text='Useful for "Maintenance", "Error" or "Exception" on a page that still answers 200.',
     )  # fmt: skip
     follow_redirects = forms.BooleanField(required=False, initial=True, label="Follow redirects")
@@ -122,7 +122,7 @@ class MonitorForm(AccountFormMixin, forms.ModelForm):
     )  # fmt: skip
 
     agents_only = forms.BooleanField(
-        required=False, label="Only from the servers below, not from this dashboard",
+        required=False, label="Only from the servers above, not from this dashboard",
         help_text="For internal URLs the dashboard can't reach.",
     )  # fmt: skip
 
@@ -147,16 +147,17 @@ class MonitorForm(AccountFormMixin, forms.ModelForm):
         ]
         widgets = {"probe_servers": forms.CheckboxSelectMultiple}
         labels = {
-            "probe_servers": "Also check from these servers",
-            "quorum": "Down when this many locations fail",
+            "probe_servers": "Also from",
+            "quorum": "Down when this many fail",
             "kind": "Type",
             "url": "URL",
             "target": "Host",
             "interval_seconds": "Check every (seconds)",
             "timeout_seconds": "Timeout (seconds)",
-            "expected_status": "Expected status",
+            "failure_threshold": "Down after (failed checks)",
+            "expected_status": "Status codes",
             "verify_tls": "Verify TLS certificate",
-            "is_enabled": "Enabled",
+            "is_enabled": "Check this application",
         }
 
     def __init__(self, *args, **kwargs):
@@ -198,6 +199,8 @@ class MonitorForm(AccountFormMixin, forms.ModelForm):
             field.widget.attrs["data-kinds"] = " ".join(sorted(kinds))
             if isinstance(field.widget, forms.CheckboxInput):
                 field.widget.attrs.setdefault("class", "form-check-input")
+            elif isinstance(field.widget, forms.CheckboxSelectMultiple):
+                field.widget.attrs["class"] = "form-check-input"
             elif isinstance(field.widget, forms.Select):
                 field.widget.attrs.setdefault("class", "form-select")
             else:
@@ -303,30 +306,3 @@ class MonitorForm(AccountFormMixin, forms.ModelForm):
         for key in ("failure_threshold", "interval_seconds", "method", "keyword"):
             setattr(self.instance, key, data.get(key, getattr(self.instance, key)))
         return data
-
-
-class StatusPageForm(AccountFormMixin, forms.ModelForm):
-    class Meta:
-        model = StatusPage
-        fields = ["title", "slug", "intro", "monitors", "show_incidents", "is_published"]
-        labels = {
-            "title": "Title",
-            "slug": "Address",
-            "intro": "A line under the title",
-            "monitors": "Applications on the page",
-            "show_incidents": "Show the last 14 days of incidents",
-            "is_published": "Published (anyone with the link can see it)",
-        }
-        help_texts = {
-            "intro": 'Optional. For example: "Live status of Acme\'s website and API."',
-            "monitors": "Only their names and up/down state are shown: never URLs or errors.",
-        }
-        widgets = {"monitors": forms.CheckboxSelectMultiple}
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["monitors"].queryset = Monitor.objects.order_by("name")
-        self.scope_choices()
-        from apps.tenants.forms import _style
-
-        _style(self)

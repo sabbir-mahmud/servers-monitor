@@ -6,7 +6,7 @@ removes what the account type doesn't offer); Django Groups are not used.
 Viewer   — read everything except the audit log.
 Operator — Viewer + run allow-listed actions, cancel commands, acknowledge alerts,
            edit/pause/re-check application monitors, schedule maintenance windows.
-Admin    — Operator + manage servers/tokens, monitors, status pages, notification channels and users
+Admin    — Operator + manage servers/tokens, monitors, notification channels and users
            (invite, roles, deactivate, reset passwords), free-form shell, audit log.
 """
 

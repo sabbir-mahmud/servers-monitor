@@ -60,22 +60,26 @@ def test_solo_page_is_one_table_in_a_fixed_number_of_queries(client, solo):
                 assert client.get(reverse("fleet:dashboard"), {"kind": kind}).status_code == 200
         return len(ctx)
 
-    make_server("web-01", account=solo)
-    Device.objects.create(account=solo, platform="ios", name="Phone", token_hash="t1")
+    def add(numbers):
+        for i in numbers:
+            make_server(f"web-{i}", account=solo)
+            Device.objects.create(
+                account=solo, platform="ios", name=f"Phone {i}", token_hash=f"t{i}"
+            )
+
+    add(range(6))  # enough for the filters to show, which costs a query of its own
     page_queries()  # the first request also loads the session and user once
     before = page_queries()
-    for i in range(5):
-        make_server(f"web-1{i}", account=solo)
-        Device.objects.create(account=solo, platform="macos", name=f"Mac {i}", token_hash=f"m{i}")
+    add(range(6, 10))
     assert page_queries() == before  # no query per row
 
     servers = client.get(reverse("fleet:dashboard"), {"kind": "server"}).content.decode()
-    assert servers.count('<li class="srow ') == 6
-    assert "6 servers · 5 computers · 1 phone" in servers
-    assert ">web-01</a>" in servers and ">Phone</a>" not in servers
+    assert servers.count('class="ft-link"') == 10
+    assert 'name="health"' in servers  # enough of them to be worth filtering
+    assert ">web-1</a>" in servers and ">Phone 1</a>" not in servers
     devices = client.get(reverse("fleet:dashboard"), {"kind": "device"}).content.decode()
-    assert devices.count('<li class="srow srow-device') == 6
-    assert ">Phone</a>" in devices and ">web-01</a>" not in devices
+    assert devices.count('class="ft-link"') == 10
+    assert ">Phone 1</a>" in devices and ">web-1</a>" not in devices
 
 
 def test_a_company_sees_only_servers_here(client, admin_user):
@@ -85,3 +89,14 @@ def test_a_company_sees_only_servers_here(client, admin_user):
     Device.objects.create(account=acme, platform="macos", name="Reception Mac")
     page = client.get(reverse("fleet:dashboard"), {"kind": "server"}).content.decode()
     assert ">web-01</a>" in page and "Reception Mac" not in page
+
+
+def test_filters_appear_only_when_they_help(client, solo):
+    make_server("web-01", account=solo)
+    url = reverse("fleet:dashboard")
+    page = client.get(url, {"kind": "server"}).content.decode()
+    assert 'name="q"' not in page and "Awaiting agent" in page and page.count("<table") == 1
+    page = client.get(url, {"kind": "server", "q": "nope"}).content.decode()
+    assert 'name="q"' in page and "Nothing matches" in page
+    page = client.get(url, {"kind": "server", "health": "offline"}).content.decode()
+    assert ">web-01</a>" not in page and 'name="health"' in page

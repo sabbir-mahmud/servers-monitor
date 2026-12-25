@@ -155,3 +155,10 @@ def daily_uptime(monitor_ids, days: int = 90) -> dict:
         # A rolled-up day is complete; raw checks for it may already be partly pruned.
         result[r["monitor_id"]].setdefault(r["day"], (r["up"], r["total"]))
     return result
+
+
+def long_uptime(monitor_id, days: int) -> float | None:
+    """Percent up over the last `days` days, or None without checks."""
+    counts = daily_uptime([monitor_id], days).get(monitor_id, {}).values()
+    total = sum(t for _, t in counts)
+    return 100.0 * sum(up for up, _ in counts) / total if total else None

@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Count, Q
+from django.db.models import OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -21,8 +22,9 @@ from .forms import AutomationForm, RunForm
 from .models import OPEN_STATUSES, Automation, Kind, Run, RunStatus, Trigger
 
 MAX_WEBHOOK_BODY = 1024 * 1024
-RECENT = 12  # runs in a row's history strip
-STRIP = 30  # ... and on an automation's page
+START_FILTERS = [("scheduled", "On a schedule"), ("push", "On push"), ("manual", "By hand")]
+# Under "More options" on the form, which opens by itself when one of these is in use.
+MORE_FIELDS = ("groups", "environments", "require_approval", "rolling")
 KIND_FILTERS = {"action": Kind.ACTION, "script": Kind.SCRIPT, "deploy": Kind.DEPLOY}
 
 
@@ -39,9 +41,14 @@ class AutomationListView(StaffViewMixin, AccountScopedMixin, ListView):
     context_object_name = "automations"
 
     def get_queryset(self):
+        # Each row shows its latest run, or the one that needs somebody's approval.
+        runs = Run.objects.filter(automation=OuterRef("pk")).order_by("-created_at")
         qs = (
             super().get_queryset().prefetch_related("servers", "groups")
-            .annotate(waiting=Count("runs", filter=Q(runs__status=RunStatus.WAITING)))
+            .annotate(shown_run=Coalesce(
+                Subquery(runs.filter(status=RunStatus.WAITING).values("pk")[:1]),
+                Subquery(runs.values("pk")[:1]),
+            ))
         )  # fmt: skip
         self.kind = self.request.GET.get("kind", "")
         if self.kind in KIND_FILTERS:
@@ -61,36 +68,25 @@ class AutomationListView(StaffViewMixin, AccountScopedMixin, ListView):
         ctx = super().get_context_data(**kwargs)
         user = self.request.user
         items = list(ctx["automations"])
-        # The last few runs of each, in one query: the history strip on each row.
-        recent: dict = {}
-        runs = Run.objects.filter(automation__in=items).order_by("-created_at").only(
-            "automation_id", "status", "created_at", "finished_at", "started_at", "trigger",
-            "message", "sha",
-        )  # fmt: skip
-        for run in runs[: len(items) * 40]:
-            bucket = recent.setdefault(run.automation_id, [])
-            if len(bucket) < RECENT:
-                bucket.append(run)
+        runs = Run.objects.in_bulk({a.shown_run for a in items if a.shown_run})
         for a in items:
-            a.recent = recent.get(a.pk, [])
-            a.last = a.recent[0] if a.recent else None
-            a.history = list(reversed(a.recent))  # oldest -> newest, left to right
-            a.pad = range(RECENT - len(a.recent))
+            a.last = runs.get(a.shown_run)
             a.can_run = may_run(user, a)
-            a.target_count = len({s.pk for s in a.servers.all()})
-        counts = dict(
-            Automation.objects.filter(account=self.request.account)
-            .values_list("kind").annotate(n=Count("pk"))
-        )  # fmt: skip
-        everything = Automation.objects.filter(account=self.request.account)
+            a.where = _where(a)
+        q = self.request.GET.get("q", "").strip()
+        filtering = bool(self.kind or self.when or q)
         ctx.update(
-            kind=self.kind, when=self.when, q=self.request.GET.get("q", ""), kind_counts=counts,
-            total=sum(counts.values()), tab="automations",
-            waiting=Run.objects.filter(automation__in=everything, status=RunStatus.WAITING)
-            .select_related("automation").order_by("created_at"),
-            failing=[a for a in items if a.last and a.last.status == RunStatus.FAILED],
+            kind=self.kind, when=self.when, q=q, tab="automations", filtering=filtering,
+            show_filters=filtering or len(items) > 5, kinds=Kind.choices, starts=START_FILTERS,
         )  # fmt: skip
         return ctx
+
+
+def _where(a: Automation) -> str:
+    """Like "2 servers, workers, production"; empty when they're chosen at each run."""
+    n = len(a.servers.all())
+    parts = [f"{n} server{'s' * (n != 1)}"] if n else []
+    return ", ".join([*parts, *(g.name for g in a.groups.all()), *a.environments])
 
 
 class _AutomationFormView(StaffViewMixin, AccountScopedMixin, FormView):
@@ -137,8 +133,9 @@ class _AutomationFormView(StaffViewMixin, AccountScopedMixin, FormView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["object"] = self.instance
-        ctx["can_shell"] = self.request.user.has_perm("operations.run_shell")
         ctx["preset"] = self.template
+        form = ctx["form"]
+        ctx["more_open"] = any(form[f].errors or form[f].value() for f in MORE_FIELDS)
         return ctx
 
     def form_valid(self, form):
@@ -224,6 +221,7 @@ class AutomationDetailView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin
             targets=list(a.targets()),
             can_approve=services.can_approve(user),
             can_run=may_run(user, a),
+            code=_code(a),
             can_edit=user.has_perm("automations.change_automation")
             and (not a.needs_shell or user.has_perm("operations.run_shell")),
         )
@@ -239,19 +237,25 @@ class AutomationDetailView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin
         return ctx
 
 
+def _code(a: Automation) -> str:
+    """What it runs, when that's something somebody wrote here."""
+    if a.kind == Kind.SCRIPT:
+        return a.body
+    if a.kind == Kind.DEPLOY:
+        return a.steps
+    return a.args.get("command", "") if a.action == "shell" else ""
+
+
 def _run_stats(runs: list) -> dict:
     """Health at a glance, from the most recent runs (newest first)."""
     done = [r for r in runs if r.status in (RunStatus.SUCCEEDED, RunStatus.FAILED)]
     ok = sum(r.status == RunStatus.SUCCEEDED for r in done)
     times = sorted(r.finished_at - r.started_at for r in done if r.started_at and r.finished_at)
-    strip = list(reversed(runs[:STRIP]))
     return {
         "last_run": runs[0] if runs else None,
         "success_rate": round(100 * ok / len(done)) if done else None,
         "finished_count": len(done),
         "typical": times[len(times) // 2] if times else None,
-        "strip": strip,
-        "strip_pad": range(STRIP - len(strip)),
     }
 
 
@@ -289,6 +293,7 @@ class RunDetailView(StaffViewMixin, HtmxTemplateMixin, DetailView):
                                   for c in commands)  # fmt: skip
         ctx["can_approve"] = services.can_approve(self.request.user)
         ctx["can_run"] = may_run(self.request.user, a)
+        ctx["code"] = _code(a)
         ctx["commit_url"] = a.commit_url(run.sha) if a.kind == Kind.DEPLOY else ""
         return ctx
 

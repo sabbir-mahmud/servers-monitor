@@ -11,7 +11,6 @@ from django.views.generic.edit import CreateView
 
 from apps.agent_api.relay import RelayError
 from apps.alerts import maintenance
-from apps.alerts.models import Alert
 from apps.alerts.services import resolve_all
 from apps.audit.services import record
 from apps.core import crypto
@@ -24,6 +23,7 @@ from .forms import ServerForm
 from .models import Environment, Health, Server, ServerGroup
 
 ENROLL_SESSION_KEY = "enroll-token:{}"
+FEW_ROWS = 5  # up to this many, search and filters would only be in the way
 MUTE_CHOICES = [(60, "Mute for 1 hour"), (240, "Mute for 4 hours"), (1440, "Mute for 24 hours")]
 
 
@@ -75,62 +75,33 @@ class DashboardView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, ListV
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         now = timezone.now()
+        g = self.request.GET
         rows = []
         for m in ctx["machines"]:
             row = m.details
-            # One status vocabulary for the table: a device waiting to pair is "pending".
             if m.kind == MachineKind.SERVER:
                 row.status = row.health_at(now)
+                row.status_label = Health(row.status).label
             else:
+                # One vocabulary for the status filter: a device waiting to pair is "pending".
                 row.status = Health.PENDING if row.state == "waiting" else row.state
+                row.status_label = row.state_label
             rows.append(row)
-
-        counts = {h.value: 0 for h in Health}
-        for r in rows:
-            counts[r.status] += 1
-        seen = [r.last_seen_at for r in rows if r.last_seen_at]
-        low_battery = sum(
-            1 for r in rows if r.kind == MachineKind.DEVICE and r.attention == "Battery low"
-        )
-        overview = {
-            **counts,
-            "total": len(rows),
-            "servers": sum(1 for r in rows if r.kind == MachineKind.SERVER),
-            "low_battery": low_battery,
-            "attention": counts["offline"] + counts["late"] + low_battery,
-            "last_seen": max(seen, default=None),
-        }
+        filtering = any(g.get(k) for k in ("q", "environment", "group", "health"))
+        show_filters = filtering or len(rows) > FEW_ROWS
         # Health is derived from last_seen_at, so this filter runs in Python on the
         # already-fetched rows rather than as SQL.
-        if health := self.request.GET.get("health"):
+        if health := g.get("health"):
             rows = [r for r in rows if r.status == health]
-        all_servers = all_computers = all_phones = 0
-        if self.with_devices:  # tab counts: the whole account, whatever is filtered
-            from django.db.models import Count, Q
-
-            from apps.devices.models import PHONES
-
-            c = scoped(self.request, Machine).aggregate(
-                servers=Count("pk", filter=Q(kind=MachineKind.SERVER)),
-                devices=Count("pk", filter=Q(kind=MachineKind.DEVICE)),
-                phones=Count("pk", filter=Q(device__platform__in=PHONES)),
-            )
-            all_servers, all_phones = c["servers"], c["phones"]
-            all_computers = c["devices"] - c["phones"]
-        kind = self.request.GET["kind"]
         ctx.update(
             rows=rows,
-            mix={"servers": all_servers, "computers": all_computers, "phones": all_phones},
-            kind=kind,
-            overview=overview,
-            with_devices=self.with_devices,
-            filtering=any(self.request.GET.get(k) for k in ("q", "environment", "group", "health")),
-            open_alerts=scoped(self.request, Alert).filter(resolved_at__isnull=True).count(),
+            kind=g["kind"],
+            filtering=filtering,
+            show_filters=show_filters,
             environments=Environment.choices,
             groups=scoped(self.request, ServerGroup),
             healths=Health.choices,
-            kinds=MachineKind.choices,
-            filters=self.request.GET,
+            filters=g,
         )
         return ctx
 
@@ -238,14 +209,9 @@ class ServerDetailView(StaffViewMixin, AccountScopedMixin, DetailView):
         range_key = self.request.GET.get("range", DEFAULT_CHART_RANGE)
         if range_key not in services.CHART_RANGES:
             range_key = DEFAULT_CHART_RANGE
-        # Each HTMX refresh only computes the series it renders: History polls `charts`,
-        # the metric tiles (always the last hour) poll `live`.
-        part = self.request.GET.get("part") if self.request.htmx else None
-        charts = trend = None
-        if part != "live":
-            charts = services.chart_series(server, range_key)
-        if part != "charts":
-            trend = charts if range_key == "1h" and charts else services.chart_series(server, "1h")
+        # The `live` refresh doesn't show the charts, so it doesn't compute them either.
+        live = self.request.htmx and self.request.GET.get("part") == "live"
+        charts = None if live else services.chart_series(server, range_key)
         can_shell = self.request.user.has_perm("operations.run_shell")
         ssh_logins = []
         if can_shell and not self.request.htmx:
@@ -268,7 +234,6 @@ class ServerDetailView(StaffViewMixin, AccountScopedMixin, DetailView):
             range_key=range_key,
             ranges=list(services.CHART_RANGES),
             charts=charts,
-            trend=trend,
             open_alerts=server.alerts.filter(resolved_at__isnull=True),
             recent_commands=server.commands.select_related("job").order_by("-created_at")[:10],
             can_operate=self.request.user.has_perm("operations.add_job"),

@@ -206,6 +206,9 @@ def test_admin_adds_monitor_operator_cannot(client, admin_user, operator):
     client.force_login(operator)
     assert client.get(reverse("monitors:create")).status_code == 403
     client.force_login(admin_user)
+    form = client.get(reverse("monitors:create")).content.decode()
+    assert '<input type="hidden" name="is_enabled" value="on">' in form
+    assert 'name="probe_servers"' not in form  # no servers to check from yet
     resp = client.post(
         reverse("monitors:create"),
         {
@@ -233,6 +236,13 @@ def test_rejects_non_http_urls(client, admin_user):
          "timeout_seconds": 10, "expected_status": "200", "failure_threshold": 2},
     )  # fmt: skip
     assert resp.status_code == 200 and not Monitor.objects.exists()
+    assert "data-kind-card open" not in resp.content.decode()  # the error is in plain sight
+    resp = client.post(
+        reverse("monitors:create"),
+        {"name": "x", "url": "https://shop.example.com", "method": "GET", "interval_seconds": 60,
+         "timeout_seconds": 10, "expected_status": "nope", "failure_threshold": 2},
+    )  # fmt: skip
+    assert "data-kind-card open" in resp.content.decode()  # an error under More options
 
 
 def test_pause_resolves_alerts_and_check_now(client, operator, site):

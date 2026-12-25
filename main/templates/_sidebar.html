@@ -2,7 +2,7 @@
 {# Phones and tablets: a bar with the menu button; the sidebar itself becomes a drawer. #}
 <header class="topbar">
   <button class="icon-btn topbar-btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar" aria-label="Open menu">{% icon "menu" 20 %}</button>
-  <a class="topbar-brand" href="{% url 'home' %}">{% include "_brand_mark.html" %}<span class="text-truncate">{% if ACCOUNT %}{{ ACCOUNT.name }}{% else %}{{ SITE_NAME }}{% endif %}</span></a>
+  <a class="topbar-brand" href="{% url 'home' %}">{% include "_brand_mark.html" %}<span class="text-truncate">{% if ACCOUNT.kind == "solo" %}{{ ACCOUNT.get_kind_display }}{% elif ACCOUNT %}{{ ACCOUNT.name }}{% else %}{{ SITE_NAME }}{% endif %}</span></a>
   {% if ACCOUNT and perms.alerts.view_alert %}<a class="icon-btn topbar-btn" href="{% url 'alerts:list' %}" aria-label="Alerts{% if NAV.alerts %}, {{ NAV.alerts }} open{% endif %}">{% icon "bell" 19 %}{% if NAV.alerts %}<span class="topbar-dot" aria-hidden="true"></span>{% endif %}</a>{% endif %}
 </header>
 
@@ -12,7 +12,7 @@
       {% include "_brand_mark.html" %}
       <span class="sidebar-brand-text">
         <span class="sidebar-brand-name">{{ SITE_NAME }}</span>
-        {% if ACCOUNT %}<span class="sidebar-brand-sub">{{ ACCOUNT.name }}</span>{% endif %}
+        {% if ACCOUNT %}<span class="sidebar-brand-sub">{% if ACCOUNT.kind == "solo" %}{{ ACCOUNT.get_kind_display }}{% else %}{{ ACCOUNT.name }}{% endif %}</span>{% endif %}
       </span>
     </a>
     <button class="icon-btn sidebar-rail-btn" type="button" data-nav-rail aria-controls="sidebar" aria-expanded="true" aria-label="Collapse sidebar">{% icon "panel" 18 %}</button>
@@ -22,7 +22,7 @@
   <nav class="side-nav" aria-label="Main">
     {% for section in SIDEBAR %}
     <section class="side-section" aria-labelledby="side-section-{{ forloop.counter }}">
-      <h2 class="side-heading" id="side-section-{{ forloop.counter }}"><span>{{ section.label }}</span></h2>
+      <h2 class="visually-hidden" id="side-section-{{ forloop.counter }}">{{ section.label }}</h2>
       <ul class="side-list" role="list">
         {% for item in section.items %}
         <li><a class="side-link{% if item.active %} active{% endif %}" href="{{ item.url }}"{% if item.active %} aria-current="page"{% endif %} data-nav-tip="{{ item.label }}{% if item.tone %}: {{ item.shown_count }} {{ item.count_text }}{% endif %}">{% icon item.icon %}<span class="side-text">{{ item.label }}</span>{% if item.count %}<span class="nav-badge{% if item.tone %} is-{{ item.tone }}{% endif %}"{% if item.count_text %} title="{{ item.shown_count }} {{ item.count_text }}"{% endif %}>{{ item.shown_count }}{% if item.count_text %}<span class="visually-hidden"> {{ item.count_text }}</span>{% endif %}</span>{% endif %}</a></li>

@@ -20,7 +20,7 @@ from apps.users.roles import ADMINISTER, OPERATE, VIEW
 
 class Kind(models.TextChoices):
     FAMILY = "family", "Parent"
-    SOLO = "solo", "Solo developer"
+    SOLO = "solo", "Developers"
     COMPANY = "company", "Company"
 
 
@@ -28,7 +28,7 @@ KIND_HELP = {
     Kind.FAMILY: "Keep an eye on your children's phones, tablets and computers: last online, "
     "last location, battery.",
     Kind.SOLO: "Your own devices plus servers, websites and custom commands.",
-    Kind.COMPANY: "Everything a solo developer gets, plus a team with roles and staff whose "
+    Kind.COMPANY: "Everything Developers get, plus a team with roles and staff whose "
     "devices you look after.",
 }
 

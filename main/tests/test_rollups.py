@@ -73,6 +73,7 @@ def test_daily_uptime_outlives_raw_checks(settings):
     ).delete()  # retention
     history = stats.daily_uptime([m.pk], 90)[m.pk]
     assert history[old.date()] == (3, 4) and history[timezone.now().date()] == (1, 1)
+    assert stats.long_uptime(m.pk, 90) == 80.0 and stats.long_uptime(m.pk, 7) == 100.0
 
 
 def test_prune_keeps_rollup_retention(server, settings):

@@ -17,7 +17,7 @@ class TenantError(Exception):
 @transaction.atomic
 def create_account(request_or_user, user, name: str, kind: str) -> Account:
     if kind not in Kind.values:
-        raise TenantError("Choose Parent, Solo developer or Company.")
+        raise TenantError("Choose Parent, Developers or Company.")
     name = (name or "").strip() or f"{user.display_name}'s account"
     account = Account.objects.create(name=name[:100], kind=kind, created_by=user)
     Membership.objects.create(account=account, user=user, role=Role.OWNER)

@@ -1,0 +1,20 @@
+{# One setting: the name on the left, its control on the right. #}
+<div class="set-row"{% if section %} data-kind-section="{{ section }}"{% endif %}{% if arg %} data-arg="{{ arg }}"{% endif %}{% if rolling %} data-rolling-only{% endif %}>
+  {% if field.widget_type == "checkbox" %}
+  <span class="set-name">{{ name }}</span>
+  <div class="set-control set-checks">{% include "alerts/_field.html" %}</div>
+  {% elif field.widget_type == "checkboxselectmultiple" %}
+  <span class="set-name" id="{{ field.html_name }}-label">{{ field.label }}</span>
+  <div class="set-control auto-wide" role="group" aria-labelledby="{{ field.html_name }}-label">
+    <div class="set-inline">{% for cb in field %}<label class="set-tick">{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}</div>
+    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+    {% for e in field.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
+  </div>
+  {% else %}
+  <label class="set-name" for="{{ field.id_for_label }}">{{ field.label }}</label>
+  <div class="set-control{% if wide %} auto-wide{% endif %}">{{ field }}
+    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+    {% for e in field.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
+  </div>
+  {% endif %}
+</div>

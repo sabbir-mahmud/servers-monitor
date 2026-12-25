@@ -309,7 +309,7 @@ def test_solo_devices_page_offers_a_server_or_a_computer_or_phone(client, solo_d
 
 def test_solo_developer_connects_their_own_laptop(client, solo_dev):
     form = client.get(reverse("devices:create")).content.decode()
-    assert "Whose is it?" not in form and "Connect a computer or phone" in form
+    assert "Belongs to" not in form and "Add device" in form
     resp = client.post(reverse("devices:create"), {"platform": "macos", "name": "My Mac"})
     device = Device.objects.get(name="My Mac")
     assert device.person is None and device.account.kind == "solo"
@@ -514,12 +514,16 @@ def test_a_family_can_add_a_wife_but_not_staff(client, parent, family):
     assert '<h1 class="page-title">People</h1>' in page and "Wife, 34" in page
 
 
-def test_add_device_form_has_no_blank_platform_and_offers_people_as_chips(client, parent, sara):
+def test_add_device_form_offers_people_and_groups_platforms(client, parent, sara):
     client.force_login(parent)
     page = client.get(reverse("devices:create"), {"person": sara.pk}).content.decode()
     assert "Select an option" not in page and "---------" not in page
-    assert 'class="person-chip"' in page and ">Sara</span>" in page and ">Shared</span>" in page
-    assert "What happens next" in page
+    assert (
+        f'<option value="{sara.pk}" selected>Sara</option>' in page and ">Shared</option>" in page
+    )
+    assert 'optgroup label="Computers"' in page
+    resp = client.post(reverse("devices:create"), {"platform": "", "name": "x", "person": ""})
+    assert resp.status_code == 200 and not Device.objects.exists()  # the type must be chosen
 
 
 def test_adding_or_editing_a_person_lands_on_their_page(client, parent):

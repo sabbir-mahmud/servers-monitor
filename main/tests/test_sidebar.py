@@ -31,7 +31,7 @@ FAMILY = {
     "Account": ["Members", "Audit log", "Settings"],
 }
 SOLO = {
-    "Infrastructure": ["Servers", "Devices", "Applications", "Automations", "Terminal"],
+    "Infrastructure": ["Servers", "Devices", "Applications", "Automations"],
     "Alerting": ["Alerts", "Notifications"],
     "Account": ["Audit log", "Settings"],
 }
@@ -74,6 +74,7 @@ def test_every_link_opens_and_highlights_only_itself(client, django_user_model, 
     ("solo", "devices:create", "Devices"), ("solo", "fleet:server_create", "Servers"),
     ("company", "alerts:maintenance_create", "Maintenance"), ("company", "users:invite", "Members"),
     ("company", "operations:job_list", "Automations"),
+    ("company", "operations:ssh", "Terminal"), ("solo", "operations:ssh", "Servers"),
 ])  # fmt: skip
 def test_inner_pages_highlight_their_section(client, django_user_model, kind, page, label):
     sign_in(client, django_user_model, kind)
@@ -102,3 +103,12 @@ def test_a_login_without_an_account_still_gets_the_shell(client, django_user_mod
 def test_big_counts_stay_short():
     assert Item("Alerts", "bell", "/", count=100).shown_count == "99+"
     assert Item("Alerts", "bell", "/", count=99).shown_count == "99"
+
+
+def test_developers_see_that_name_and_open_the_terminal_from_servers(client, django_user_model):
+    sign_in(client, django_user_model, "solo")
+    page = client.get(reverse("fleet:dashboard"), {"kind": "server"}).content.decode()
+    assert '<span class="sidebar-brand-sub">Developers</span>' in page
+    assert page.count(f'href="{reverse("operations:ssh")}"') == 1
+    page = client.get(reverse("fleet:dashboard"), {"kind": "device"}).content.decode()
+    assert f'href="{reverse("operations:ssh")}"' not in page

@@ -27,7 +27,8 @@ class AutomationForm(AccountFormMixin, forms.ModelForm):
                                    label="Lines")  # fmt: skip
     arg_filter = forms.CharField(required=False, max_length=200, label="Only lines containing")
     arg_command = forms.CharField(required=False, label="Command", widget=forms.Textarea(
-        attrs={"rows": 3, "spellcheck": "false"}))  # fmt: skip
+        attrs={"rows": 3, "spellcheck": "false"}),
+        help_text="Runs with /bin/sh as the agent's user, on servers with shell turned on.")  # fmt: skip
     rolling = forms.BooleanField(required=False, label="Roll out in batches",
                                  help_text="Start with the first batch; continue only while things stay healthy.")  # fmt: skip
 
@@ -38,7 +39,6 @@ class AutomationForm(AccountFormMixin, forms.ModelForm):
                   "on_push", "require_approval", "batch_size", "pause_seconds",
                   "stop_on_failure", "health_gates", "is_enabled"]  # fmt: skip
         widgets = {
-            "kind": forms.RadioSelect,
             "servers": forms.CheckboxSelectMultiple,
             "groups": forms.CheckboxSelectMultiple,
             "health_gates": forms.CheckboxSelectMultiple,
@@ -48,24 +48,36 @@ class AutomationForm(AccountFormMixin, forms.ModelForm):
                                           "placeholder": "npm ci\nnpm run build\nsudo systemctl restart api  # needs its own sudo rule"}),
         }  # fmt: skip
         labels = {
-            "body": "Script", "interpreter": "Run with", "app": "App name on the servers",
-            "repo_url": "Git URL", "steps": "Deploy steps", "cron": "On a schedule (cron)",
-            "on_push": "On every push to the branch", "is_enabled": "Enabled",
+            "body": "Script", "interpreter": "Run with", "app": "App name",
+            "repo_url": "Git URL", "steps": "Deploy steps", "cron": "Schedule", "kind": "Type",
+            "on_push": "Deploy on every push to the branch", "is_enabled": "Turned on",
             "require_approval": "An Admin approves each automatic run",
-            "batch_size": "Servers per batch", "pause_seconds": "Pause between batches (s)",
+            "batch_size": "Servers per batch", "pause_seconds": "Pause between (seconds)",
             "stop_on_failure": "Stop if a server fails",
-            "health_gates": "After each batch, wait for these monitors to be up",
-            "groups": "Plus every server in groups",
+            "health_gates": "Wait for",
+            "groups": "Server groups",
         }  # fmt: skip
         help_texts = {
-            "cron": "minute hour day month weekday, e.g. 0 3 * * * (daily 03:00), "
-                    "30 2 * * mon, or @hourly. Empty: only when started by hand.",
-            "app": "Its name in `smctl app add`.",
+            "cron": "Minute, hour, day, month, weekday: 0 3 * * * is daily at 03:00. "
+                    "Leave empty to start it by hand.",
+            "app": "The name you gave it on the servers with smctl app add.",
+            "repo_url": "The servers clone it, so they need access: a deploy key, or a "
+                        "token in an https address.",
+            "body": "Runs as the agent's user, on servers with shell turned on. Exit code 0 "
+                    "counts as success.",
+            "steps": "Run in the checkout as the app's user, stopping at the first line that "
+                     "fails. You can use $NEXGUARD_SHA, $NEXGUARD_PREVIOUS_SHA and "
+                     "$NEXGUARD_BRANCH. Leave empty if each server keeps its own script.",
+            "require_approval": "Scheduled runs and pushes wait, and so do runs by people who "
+                                "can't approve.",
+            "groups": "Every server in them, including ones you add later.",
+            "health_gates": "Applications that must be up before the next batch starts.",
         }  # fmt: skip
 
     environments = forms.MultipleChoiceField(
         choices=Environment.choices, required=False, widget=forms.CheckboxSelectMultiple,
-        label="Plus every server in environments",
+        label="Environments",
+        help_text="Every server in them, including ones you add later.",
     )  # fmt: skip
 
     def __init__(self, *args, user=None, **kwargs):
@@ -104,13 +116,18 @@ class AutomationForm(AccountFormMixin, forms.ModelForm):
             self.fields[name].widget.attrs["spellcheck"] = "false"
         self.fields["action"].widget.attrs["class"] = "form-select"
         self.fields["interpreter"].widget.attrs["class"] = "form-select"
+        self.fields["kind"].widget.attrs["class"] = "form-select"
+        for name in ("groups", "environments", "health_gates"):
+            self.fields[name].widget.attrs["class"] = "form-check-input"
         self.fields["arg_command"].widget.attrs["class"] = "form-control mono"
         for name in ("body", "steps"):
             self.fields[name].widget.attrs["class"] = "form-control mono script-editor"
         for name in ("on_push", "require_approval", "stop_on_failure", "is_enabled", "rolling"):
             self.fields[name].widget.attrs["class"] = "form-check-input"
         self.fields["rolling"].widget.attrs["data-rolling-toggle"] = ""
-        self.fields["kind"].choices = list(Kind.choices)  # no blank "choose" tile
+        self.fields["kind"].choices = list(Kind.choices)  # no blank choice
+        if not self._may_shell():
+            self.fields["kind"].help_text = "Scripts are for Owners and Admins only."
         for name in ("batch_size", "pause_seconds"):
             self.fields[name].required = False
         self.fields["name"].widget.attrs["placeholder"] = "e.g. Nightly backup"

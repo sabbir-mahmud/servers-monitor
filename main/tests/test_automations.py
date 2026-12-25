@@ -442,6 +442,19 @@ def test_deploy_page_shows_setup_to_admins_only(client, admin_user, operator):
     assert client.post(reverse("automations:secret", args=[a.pk])).status_code == 403
 
 
+def test_runs_past_five_wait_behind_show_older(client, admin_user):
+    a = script(admin_user)
+    url = reverse("automations:detail", args=[a.pk])
+    old = Run.objects.create(automation=a, trigger="schedule", status="waiting")
+    for _ in range(6):
+        Run.objects.create(automation=a, trigger="manual", status="succeeded")
+    client.force_login(admin_user)
+    page = client.get(url).content.decode()
+    assert page.count('class="sd-more"') == 1 and "Show older" in page and "{#" not in page
+    # A run that needs approval is never hidden, however old.
+    assert reverse("automations:decide", args=[a.pk, old.pk, "approve"]) in page
+
+
 def test_rotating_the_secret_breaks_the_old_one(client, admin_user):
     a = deploy(admin_user, [])
     old = services.secret_of(a)
@@ -555,6 +568,44 @@ def test_search_and_by_hand_filter(client, admin_user):
     assert "Disk report" in page and "Nightly" not in page
 
 
+def test_list_row_shows_the_run_that_needs_approval(client, admin_user):
+    a = script(admin_user, name="Disk")
+    idle = script(admin_user, name="Idle")
+    waiting = Run.objects.create(automation=a, trigger="schedule", status="waiting")
+    Run.objects.create(automation=a, trigger="manual", status="succeeded")
+    client.force_login(admin_user)
+    r = client.get(reverse("automations:list"))
+    page = r.content.decode()
+    rows = {x.pk: x for x in r.context["automations"]}
+    assert rows[a.pk].last == waiting and rows[idle.pk].last is None
+    assert "Needs approval" in page and "Not run yet" in page and "{#" not in page
+    assert reverse("automations:run", args=[a.pk, waiting.pk]) in page
+    waiting.delete()
+    assert "Succeeded" in client.get(reverse("automations:list")).content.decode()
+
+
+@pytest.mark.parametrize("statuses,state,outcome", [
+    ([], "completed", ("none", "")),
+    (["succeeded", "succeeded"], "completed", ("succeeded", "2 servers")),
+    (["succeeded", "failed", "lost"], "completed", ("failed", "2 of 3 servers")),
+    (["succeeded", "failed", "running"], "running", ("running", "2 of 3 done, 1 failed")),
+    (["succeeded", "waiting"], "running", ("running", "1 of 2 done")),
+    (["failed", "waiting"], "halted", ("halted", "1 of 2 failed")),
+    (["cancelled"], "completed", ("cancelled", "1 server")),
+])  # fmt: skip
+def test_activity_says_how_a_job_went(client, admin_user, statuses, state, outcome):
+    job = Job.objects.create(account=acme(), action="shell", args={"command": "df -h"}, state=state)
+    for i, status in enumerate(statuses):
+        server, _ = make_server(f"s{i}")
+        Command.objects.create(job=job, server=server, action="shell", status=status,
+                               deliver_by=timezone.now())  # fmt: skip
+    client.force_login(admin_user)
+    r = client.get(reverse("operations:job_list"))
+    shown = r.context["object_list"][0]
+    assert (shown.outcome, shown.outcome_note) == outcome
+    assert "df -h" in r.content.decode()
+
+
 def test_page_shows_health_and_failures_first(client, admin_user):
     from datetime import timedelta
 
@@ -566,13 +617,14 @@ def test_page_shows_health_and_failures_first(client, admin_user):
                            finished_at=now - timedelta(minutes=10 * i + 1))  # fmt: skip
     client.force_login(admin_user)
     page = client.get(reverse("automations:detail", args=[a.pk])).content.decode()
-    assert "75%" in page and "of the last 4 finished" in page and "1m" in page
+    assert "75%" in page and "Of the last 4 finished runs" in page and "1m" in page
 
     ok, _ = make_server("a-ok", capabilities={"shell": True})
     bad, _ = make_server("z-bad", capabilities={"shell": True})
     run = services.request_run(a, trigger=Trigger.MANUAL, user=admin_user, servers=[ok, bad])
     Command.objects.filter(job=run.job, server=bad).update(status=CommandStatus.FAILED, exit_code=2)
     page = client.get(reverse("automations:run", args=[a.pk, run.pk])).content.decode()
+    assert "0 of 2 succeeded" in page and "{#" not in page
     assert page.index("z-bad") < page.index("a-ok")  # the failure is what you came to read
 
 
@@ -606,6 +658,14 @@ def test_template_fills_the_form(client, admin_user):
 
     page = client.get(reverse("automations:create"), {"template": "nope"}).content.decode()
     assert "From the" not in page  # unknown keys fall back to a blank form
+
+
+def test_more_options_open_when_one_is_in_use(client, admin_user):
+    client.force_login(admin_user)
+    url = reverse("automations:create")
+    assert not client.get(url, {"kind": "action"}).context["more_open"]
+    r = client.get(url, {"template": "weekly-upgrade"})  # rolls out in batches
+    assert r.context["more_open"] and "{#" not in r.content.decode()
 
 
 @pytest.mark.parametrize("key", list(BY_KEY))

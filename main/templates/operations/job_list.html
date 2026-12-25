@@ -3,33 +3,38 @@
 {% block title %}Activity · Automations{% endblock %}
 {% block content %}
 {% include "automations/_head.html" %}
-{% if waiting %}
-<div class="card mb-3 is-warning-card"><div class="card-header">{% icon "clock" 17 %} Waiting for approval</div>
-  <ul class="auto-runs" role="list">
-  {% for r in waiting %}
-    <li class="auto-run"><a class="auto-run-main" href="{% url 'automations:run' r.automation_id r.pk %}">
-      {% include "automations/_badge.html" with run=r %}
-      <span class="auto-run-text"><span class="auto-run-msg">{{ r.automation.name }}{% if r.message %}: {{ r.message }}{% endif %}</span>
-        <span class="auto-run-meta">{{ r.get_trigger_display }}{% if r.requested_by %} by {{ r.requested_by }}{% elif r.author %} by {{ r.author }}{% endif %} · {{ r.created_at|ago }}</span></span></a></li>
-  {% endfor %}
-  </ul></div>
-{% endif %}
-<div class="card"><div class="table-responsive"><table class="table table-hover align-middle">
-  <thead><tr><th>When</th><th>What</th><th>Started by</th><th class="num">Servers</th><th class="num">Running</th><th class="num">OK</th><th class="num">Failed</th></tr></thead>
+<div class="card ftable-card">
+<table class="table table-hover align-middle ftable auto-list">
+  <thead><tr><th scope="col">What ran</th><th scope="col">Started by</th><th scope="col">Result</th><th scope="col">When</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+  {% if waiting %}
+  <tbody>
+    <tr class="ft-group"><th colspan="5" scope="colgroup">Waiting for approval</th></tr>
+    {% for r in waiting %}
+    <tr>
+      <td class="ft-name"><a class="ft-link" href="{% url 'automations:run' r.automation_id r.pk %}">{{ r.automation.name }}</a>{% if r.message %}<span class="ft-sub text-wrap-any">{{ r.message }}</span>{% endif %}</td>
+      <td class="auto-who">{% firstof r.requested_by r.author r.get_trigger_display %}</td>
+      <td class="ft-status">{% state "run" r.status %}</td>
+      <td class="ft-seen" title="{{ r.created_at|date:'M j, H:i:s' }}">{{ r.created_at|ago }}</td>
+      <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td>
+    </tr>
+    {% endfor %}
+    {% if object_list %}<tr class="ft-group"><th colspan="5" scope="colgroup">Already run</th></tr>{% endif %}
+  </tbody>
+  {% endif %}
   <tbody>
   {% for job in object_list %}
     <tr>
-      <td class="text-nowrap"><a class="row-link" href="{% url 'operations:job_detail' job.pk %}">{{ job.created_at|date:"M j, H:i:s" }}</a><div class="row-sub">{{ job.created_at|timesince }} ago</div></td>
-      <td>{% if job.automation %}<a class="fw-semibold" href="{% url 'automations:detail' job.automation_id %}">{{ job.automation.name }}</a><div class="row-sub mono">{{ job.summary }}</div>
-        {% else %}<span class="mono">{{ job.summary }}</span><div class="row-sub">{% if job.note %}{{ job.note }}{% else %}one-off{% endif %}</div>{% endif %}</td>
-      <td class="text-body-secondary">{% if job.created_by %}{{ job.created_by }}{% else %}—{% endif %}{% if job.automation and job.note %}<div class="row-sub">{{ job.note|truncatechars:48 }}</div>{% endif %}</td>
-      <td class="num">{{ job.total }}</td>
-      <td class="num {% if job.active %}text-body-secondary{% else %}muted{% endif %}">{{ job.active }}</td>
-      <td class="num text-good">{{ job.ok }}</td>
-      <td class="num {% if job.bad %}text-critical fw-semibold{% else %}muted{% endif %}">{{ job.bad }}</td>
+      <td class="ft-name"><a class="ft-link" href="{% url 'operations:job_detail' job.pk %}">{% if job.automation %}{{ job.automation.name }}{% else %}{{ job.summary }}{% endif %}</a><span class="ft-sub text-wrap-any">{% if job.automation %}<a href="{% url 'automations:detail' job.automation_id %}">{{ job.summary }}</a>{% else %}{{ job.note|default:"Run once" }}{% endif %}</span></td>
+      <td class="auto-who">{{ job.created_by|default_if_none:"" }}{% if job.automation and job.note %}<span class="ft-sub">{{ job.note|truncatechars:48 }}</span>{% endif %}</td>
+      <td class="ft-status">{% state "job" job.outcome %}<span class="ft-sub">{{ job.outcome_note }}</span></td>
+      <td class="ft-seen" title="{{ job.created_at|date:'M j, H:i:s' }}">{{ job.created_at|ago }}</td>
+      <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td>
     </tr>
-  {% empty %}<tr><td colspan="7" class="empty">{% icon "activity" 28 %}<div class="empty-title">Nothing has run yet</div><div>Runs of your automations and one-off jobs show up here.</div></td></tr>{% endfor %}
+  {% empty %}{% if not waiting %}
+    <tr class="ft-none"><td colspan="5">Nothing has run yet. Runs of your automations, and anything you run once, show up here.</td></tr>
+  {% endif %}{% endfor %}
   </tbody>
-</table></div></div>
+</table>
+</div>
 {% include "partials/pagination.html" %}
 {% endblock %}

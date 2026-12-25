@@ -411,3 +411,12 @@ def test_settings_without_an_account_has_only_the_login_half(client, django_user
     page = client.get(reverse("settings")).content.decode()
     assert 'value="profile"' in page and 'value="leave"' not in page
     assert client.post(reverse("settings"), {"action": "leave"}).status_code == 404
+
+
+def test_sign_in_page_is_one_short_form(client, roles):
+    make_user("me")
+    page = client.get(reverse("login")).content.decode()
+    assert page.count("<form") == 1 and reverse("password_forgot") in page
+    assert reverse("signup") not in page  # sign-up is off by default
+    bad = client.post(reverse("login"), {"username": "me", "password": "nope"}).content.decode()
+    assert "Wrong username, email or password." in bad and 'value="me"' in bad

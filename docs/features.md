@@ -31,8 +31,8 @@ Last checked against the code and competitors: 25 December 2026.
   servers, devices, alerts, jobs, tokens or audit log.
 - **Three account kinds:**
   - **Parent:** children's phones, tablets and computers.
-  - **Solo developer:** your own servers, websites and devices, just you.
-  - **Company:** everything a solo developer gets, plus a team and staff devices.
+  - **Developers:** your own servers, websites and devices, just you.
+  - **Company:** everything Developers get, plus a team and staff devices.
 - **Roles per account:** owner, admin, guardian (a second parent), operator and viewer.
   One login can belong to several accounts with a different role in each, switched from
   the sidebar.
@@ -121,10 +121,6 @@ See [agent.md](agent.md#scheduled-and-rolling-jobs) and
 - **Checks from many places:** from the dashboard and from your own servers (probes),
   with a quorum before something counts as down.
 - **Results:** uptime bars, response-time charts, incidents, certificate expiry.
-- **Public status pages** at `/status/<name>/`, served by the dashboard (no sign-in for
-  visitors): chosen applications' state, 90 days of daily uptime, the last 14 days of
-  incidents and planned maintenance. Names and up/down only, never URLs or errors. Can be
-  kept as a draft only the account sees.
 
 See [architecture.md](architecture.md#application-health-checks).
 
@@ -280,7 +276,7 @@ See [security.md](security.md).
 
 ## What each account kind gets
 
-"Developer" is the **Solo developer** account kind (`solo`) and "Parent" is `family` in the
+"Developer" is the **Developers** account kind (`solo`) and "Parent" is `family` in the
 code. The source of truth is `FEATURES_BY_KIND` in `main/apps/tenants/roles.py`.
 
 | | Parent | Developer | Company |
@@ -289,7 +285,7 @@ code. The source of truth is `FEATURES_BY_KIND` in `main/apps/tenants/roles.py`.
 | Computers and phones | ✓ | ✓ (your own) | ✓ |
 | Screen time, websites, blocking | ✓ (children) | ✓ (your own) | ✓ (staff) |
 | Servers, automations, deploys, terminal | | ✓ | ✓ |
-| Application monitors, status pages | | ✓ | ✓ |
+| Application monitors | | ✓ | ✓ |
 | Alerts, notifications, weekly report | ✓ | ✓ | ✓ |
 | Maintenance windows and Mute | | | ✓ |
 | Members with roles | ✓ (guardian, viewer) | | ✓ (admin, operator, viewer) |
@@ -349,8 +345,7 @@ schedules and pause are the core of this market, and we have none of them.
 | Server metrics, containers, GPU, temperature | ✓ | – | ✓ | ◐ containers | ? |
 | **Disk health (S.M.A.R.T.), disk I/O** | ✗ | – | ✓ | – | ? |
 | Disk-full forecast | ✓ | – | ? | – | ? |
-| Public status pages | ✓ | ✓ | – | – | ✓ |
-| **Status page on your own domain** | ✗ | ✓ | – | – | ? |
+| Public status pages | – | ✓ | – | – | ✓ |
 | Notification services | ◐ 11 | ✓ 90+ | ✓ many | ◐ | ✓ |
 | Deploy on git push | ✓ | – | – | ✓ | – |
 | Roll back a deploy | ✓ | – | – | ✓ | – |
@@ -447,7 +442,7 @@ expected by this market, P2 strong addition, P3 later. **Size:** S small, M medi
 | D6 | MCP server | – | M | **Dropped** with D5 |
 | D7 | Off-site backups for your databases (S3) | P2 | M | The backup templates only write to a local folder |
 | D8 | Preview deploy per pull request | P2 | L | Needs routing and HTTPS per preview |
-| D9 | Status page: own domain, subscribers | P2 | M | |
+| D9 | Status page: own domain, subscribers | – | M | **Dropped:** status pages were removed |
 | D10 | Anomaly alerts | P2 | M | "CPU is twice its usual for this hour", from stored history |
 | D11 | One-click apps and databases | P3 | L | Dokploy and Coolify's ground |
 

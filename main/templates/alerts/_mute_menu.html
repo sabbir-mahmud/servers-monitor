@@ -1,7 +1,7 @@
 {% load monitor %}
 {% if perms.alerts.add_maintenancewindow %}
 <div class="dropdown">
-  <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false">{% icon "bell-off" %} Mute</button>
+  <button class="btn btn-outline-secondary" type="button" data-bs-toggle="dropdown" aria-expanded="false">Mute</button>
   <div class="dropdown-menu dropdown-menu-end">
     {% for minutes, label in mute_choices %}
     <form method="post" action="{% url 'alerts:quick_mute' %}">{% csrf_token %}

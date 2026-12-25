@@ -4,169 +4,133 @@
 {% block content %}
 <a class="back-link" href="{% url 'monitors:list' %}">{% icon "arrow-left" 15 %} Applications</a>
 
-<header class="card hero mb-3">
-  <div class="hero-main">
-    <div id="hero-mark" class="hero-mark tone-{{ monitor.display_status|tone_of }}">{% icon monitor.kind|kind_icon 26 %}</div>
-    <div class="hero-id">
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <h1 class="page-title">{{ monitor.name }}</h1>
-        <span id="hero-health">{% monitor_badge monitor.display_status %}</span>
-      </div>
-      <div class="hero-sub">
-        <span class="chip">{{ monitor.get_kind_display }}</span>
-        {% if monitor.kind == "http" %}<a class="mono" id="mon-url" href="{{ monitor.url }}" target="_blank" rel="noopener noreferrer">{{ monitor.url }}</a>{% else %}<span class="mono" id="mon-url">{{ monitor.where }}</span>{% endif %}
-        <button type="button" class="icon-btn icon-btn-sm" data-copy="#mon-url" title="Copy" aria-label="Copy">{% icon "copy" 14 %}</button>
-      </div>
-    </div>
-    <div class="hero-actions">
-      {% include "alerts/_mute_menu.html" with target=monitor target_field="monitor" %}
-    {% if can_change %}
-      {% if not monitor.is_heartbeat %}<form method="post" action="{% url 'monitors:check' monitor.pk %}">{% csrf_token %}
-        <button class="btn btn-outline-primary btn-sm">{% icon "refresh" %} Check now</button></form>{% endif %}
-      <form method="post" action="{% url 'monitors:toggle' monitor.pk %}">{% csrf_token %}
-        <button class="btn btn-outline-secondary btn-sm">{% if monitor.is_enabled %}{% icon "pause" %} Pause{% else %}{% icon "play" %} Resume{% endif %}</button></form>
-      <a class="btn btn-outline-secondary btn-sm" href="{% url 'monitors:update' monitor.pk %}">{% icon "edit" %} Edit</a>
-      {% if perms.monitors.delete_monitor %}
-      <div class="dropdown">
-        <button class="btn btn-outline-secondary btn-sm btn-icon" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions">{% icon "more" %}</button>
-        <div class="dropdown-menu dropdown-menu-end">
-          <a class="dropdown-item text-danger-soft" href="{% url 'monitors:delete' monitor.pk %}">{% icon "trash" 16 %}<span><span class="d-block">Delete monitor</span><small>Remove it and its history</small></span></a>
-        </div>
-      </div>
-      {% endif %}
-    {% endif %}
+<header class="profile-head">
+  <span class="avatar avatar-lg avatar-shared" aria-hidden="true">{% icon monitor.kind|kind_icon 24 %}</span>
+  <div class="min-w-0 flex-grow-1">
+    <h1 class="page-title">{{ monitor.name }}</h1>
+    <div class="profile-sub">
+      {% if monitor.kind == "http" %}<a class="text-wrap-any" href="{{ monitor.url }}" target="_blank" rel="noopener noreferrer">{{ monitor.url }}</a>{% else %}<span>{{ monitor.get_kind_display }}</span><span class="text-wrap-any">{{ monitor.where }}</span>{% endif %}
     </div>
   </div>
-  <dl class="spec-strip">
-    <div><dt>Request</dt><dd>{{ monitor.method }} · timeout {{ monitor.timeout_seconds }}s</dd></div>
-    <div><dt>Schedule</dt><dd>every {{ monitor.interval_seconds|every }}</dd></div>
-    <div><dt>Counts as up</dt><dd>HTTP {{ monitor.expected_status }}{% if monitor.keyword %} + “{{ monitor.keyword }}”{% endif %}</dd></div>
-    <div><dt>Down after</dt><dd>{{ monitor.failure_threshold }} failed check{{ monitor.failure_threshold|pluralize }}</dd></div>
-    <div><dt>Server</dt><dd>{% if monitor.server %}<a href="{% url 'fleet:server_detail' monitor.server_id %}">{{ monitor.server.name }}</a>{% else %}—{% endif %}</dd></div>
-  </dl>
+  <div class="page-actions">
+    {% include "alerts/_mute_menu.html" with target=monitor target_field="monitor" %}
+    {% if can_change %}
+      {% if not monitor.is_heartbeat %}<form method="post" action="{% url 'monitors:check' monitor.pk %}">{% csrf_token %}<button class="btn btn-outline-secondary">Check now</button></form>{% endif %}
+      <a class="btn btn-outline-secondary" href="{% url 'monitors:update' monitor.pk %}">Edit</a>
+      <div class="dropdown">
+        <button class="btn btn-outline-secondary btn-icon" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions">{% icon "more" %}</button>
+        <div class="dropdown-menu dropdown-menu-end">
+          <form method="post" action="{% url 'monitors:toggle' monitor.pk %}">{% csrf_token %}
+            <button class="dropdown-item">{% if monitor.is_enabled %}{% icon "pause" 16 %}<span><span class="d-block">Pause</span><small>No checks and no alerts until you resume</small></span>{% else %}{% icon "play" 16 %}<span><span class="d-block">Resume</span><small>Check it again from now on</small></span>{% endif %}</button>
+          </form>
+          {% if perms.monitors.delete_monitor %}
+          <div class="dropdown-divider"></div>
+          <a class="dropdown-item text-danger-soft" href="{% url 'monitors:delete' monitor.pk %}">{% icon "trash" 16 %}<span><span class="d-block">Delete application</span><small>Remove it and its history</small></span></a>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
 </header>
 
 {% include "alerts/_maintenance_banner.html" with window=maintenance_window %}
 
+<div class="stack">
 {% partialdef live inline %}
-<div id="live" hx-get="{% url 'monitors:detail' monitor.pk %}?part=live" hx-trigger="every 15s" hx-swap="outerHTML">
-  {% if request.htmx %}
-    <span id="hero-health" hx-swap-oob="true">{% monitor_badge monitor.display_status %}</span>
-    <div id="hero-mark" hx-swap-oob="true" class="hero-mark tone-{{ monitor.display_status|tone_of }}">{% icon monitor.kind|kind_icon 26 %}</div>
-  {% endif %}
+<div id="live" class="stack-in" hx-get="{% url 'monitors:detail' monitor.pk %}?part=live" hx-trigger="every 15s [!document.hidden]" hx-swap="outerHTML">
+  <section class="card ftable-card" aria-label="Right now">
+  <table class="table align-middle ftable ft-pairs">
+    <tbody>
+      <tr><th scope="row">Status</th><td>{% state "monitor" monitor.display_status %}</td><td>{% if monitor.display_status == "paused" %}No checks run and no alerts are sent until you resume it{% else %}{% if monitor.status_since %}For {{ monitor.status_since|timesince }}. {% endif %}{% if monitor.is_heartbeat %}{% if monitor.last_checked_at %}Last ping {{ monitor.last_checked_at|ago }}, next due in {{ monitor.next_check_at|timeuntil }}{% else %}Waiting for the first ping, due in {{ monitor.next_check_at|timeuntil }}{% endif %}{% elif monitor.last_checked_at %}Checked {{ monitor.last_checked_at|ago }}{% else %}The first check runs in a few seconds{% endif %}{% endif %}</td></tr>
+      {% for a in open_alerts %}<tr><th scope="row">{% if forloop.first %}Alert{{ open_alerts|length|pluralize }}{% endif %}</th><td colspan="2"><span class="text-critical">{{ a.message }}</span><span class="ft-sub">Open for {{ a.opened_at|timesince }}. <a href="{% url 'alerts:list' %}">See alerts</a></span></td></tr>
+      {% empty %}{% if monitor.last_error and monitor.is_enabled %}<tr><th scope="row">Last error</th><td colspan="2">{{ monitor.last_error }}</td></tr>{% endif %}{% endfor %}
+      {% if uptime.day is not None %}<tr><th scope="row">Uptime</th><td{% if uptime.day < 99 %} class="text-critical"{% endif %}>{{ uptime.day|floatformat:"-2" }}%</td><td>Last 24 hours{% if uptime.week is not None %}, {{ uptime.week|floatformat:"-2" }}% over 7 days{% endif %}{% if uptime.quarter is not None %}, {{ uptime.quarter|floatformat:"-2" }}% over 90 days{% endif %}</td></tr>{% endif %}
+      {% if avg_ms is not None %}<tr><th scope="row">{% if monitor.is_heartbeat %}Runtime{% else %}Response{% endif %}</th><td>{{ avg_ms|floatformat:0 }} ms average</td><td>{% if monitor.last_response_ms is not None %}Last {{ monitor.last_response_ms }} ms{% if monitor.last_status_code %}, HTTP {{ monitor.last_status_code }}{% endif %}{% endif %}</td></tr>{% endif %}
+      {% with days=monitor.tls_days_left %}{% if days is not None %}<tr><th scope="row">Certificate</th><td{% if days < 14 %} class="text-critical"{% endif %}>{% if days < 0 %}Expired{% else %}{{ days }} day{{ days|pluralize }} left{% endif %}</td><td>{% if days < 0 %}Expired{% else %}Expires{% endif %} {{ monitor.tls_expires_at|date:"j M Y" }}</td></tr>{% endif %}{% endwith %}
+      {% with days=monitor.domain_days_left %}{% if days is not None %}<tr><th scope="row">Registration</th><td{% if days < 30 %} class="text-critical"{% endif %}>{% if days < 0 %}Expired{% else %}{{ days }} day{{ days|pluralize }} left{% endif %}</td><td>{% if days < 0 %}Expired{% else %}Expires{% endif %} {{ monitor.domain_expires_at|date:"j M Y" }}</td></tr>{% endif %}{% endwith %}
+    </tbody>
+  </table>
+  </section>
 
-  {% if open_alerts %}
-  <div class="alert alert-danger mb-3" role="alert">{% icon "alert" %}
-    <div class="flex-grow-1"><strong>{{ open_alerts|length }} open alert{{ open_alerts|length|pluralize }}</strong>
-      <ul class="alert-list">{% for a in open_alerts %}<li>{{ a.message }} <span class="muted">· since {{ a.opened_at|timesince }}</span></li>{% endfor %}</ul></div>
-  </div>
-  {% elif not monitor.is_enabled %}
-  <div class="alert alert-info mb-3" role="status">{% icon "pause" %}<div>Paused: no checks run and no alerts fire until you resume it.</div></div>
-  {% endif %}
-
-  <div class="stat-grid six">
-    <div class="stat"><div class="stat-label">{% icon "clock" 15 %} {% if monitor.display_status == "down" %}Down for{% elif monitor.display_status == "up" %}Up for{% elif monitor.display_status == "degraded" %}Slow for{% else %}Status{% endif %}</div>
-      <div class="stat-value sm">{% if monitor.status_since and monitor.display_status != "paused" %}{{ monitor.status_since|timesince }}{% else %}{{ monitor.get_status_display }}{% endif %}</div>
-      <div class="stat-hint">{% if monitor.is_heartbeat %}last ping {{ monitor.last_checked_at|ago }} · next due {{ monitor.next_check_at|timeuntil }}{% else %}checked {{ monitor.last_checked_at|ago }}{% endif %}</div></div>
-    {% for label, pct in uptime.items %}
-    <div class="stat"><div class="stat-label">{% icon "check" 15 %} Uptime · {{ label }}</div>
-      <div class="stat-value sm {% if pct is not None and pct < 99 %}text-critical{% endif %}">{% if pct is not None %}{{ pct|floatformat:2 }}%{% else %}—{% endif %}</div>
-      <div class="stat-hint">&nbsp;</div></div>
-    {% endfor %}
-    <div class="stat"><div class="stat-label">{% icon "activity" 15 %} {% if monitor.is_heartbeat %}Avg runtime{% else %}Avg response{% endif %}</div>
-      <div class="stat-value sm">{% if avg_ms is not None %}{{ avg_ms|floatformat:0 }} ms{% else %}—{% endif %}</div>
-      <div class="stat-hint">last {% if monitor.last_response_ms is not None %}{{ monitor.last_response_ms }} ms{% else %}—{% endif %}{% if monitor.last_status_code %} · HTTP {{ monitor.last_status_code }}{% endif %}</div></div>
-    {% if monitor.kind == "domain" %}
-    <div class="stat"><div class="stat-label">{% icon "globe" 15 %} Registration</div>
-      {% with days=monitor.domain_days_left %}
-      <div class="stat-value sm {% if days is not None and days < 30 %}text-critical{% endif %}">{% if days is None %}—{% elif days < 0 %}Expired{% else %}{{ days }} days{% endif %}</div>
-      <div class="stat-hint">{% if monitor.domain_expires_at %}expires {{ monitor.domain_expires_at|date:"M j, Y" }}{% else %}from RDAP, hourly{% endif %}</div>
-      {% endwith %}</div>
-    {% else %}
-    <div class="stat"><div class="stat-label">{% icon "lock" 15 %} Certificate</div>
-      {% with days=monitor.tls_days_left %}
-      <div class="stat-value sm {% if days is not None and days < 14 %}text-critical{% endif %}">{% if days is None %}—{% elif days < 0 %}Expired{% else %}{{ days }} days{% endif %}</div>
-      <div class="stat-hint">{% if monitor.tls_expires_at %}expires {{ monitor.tls_expires_at|date:"M j, Y" }}{% elif monitor.kind == "http" and not monitor.url|slice:":5" == "https" %}plain HTTP{% elif monitor.kind != "http" and not monitor.options.tls %}no TLS{% else %}checked every 12 h{% endif %}</div>
-      {% endwith %}</div>
-    {% endif %}
-  </div>
-
-  <div class="card mb-3"><div class="card-body">
-    <div class="d-flex justify-content-between align-items-baseline mb-2">
-      <span class="section-title">Last 24 hours</span>
-      <span class="small text-body-secondary">{% if monitor.last_error %}Last error: {{ monitor.last_error }}{% else %}Each bar is 20 minutes · hover for details{% endif %}</span>
-    </div>
-    {% include "monitors/_bar.html" with bar=bar tall=True %}
-    <div class="d-flex justify-content-between mt-2 small muted"><span>24 hours ago</span><span>now</span></div>
-  </div></div>
+  <section class="card ftable-card" aria-labelledby="day-title">
+    <div class="ploc-head"><h2 class="section-title" id="day-title">Last 24 hours</h2></div>
+    <div class="ap-day">{% include "monitors/_bar.html" with bar=bar tall=True %}
+      <div class="ap-day-ends"><span>24 hours ago</span><span>Now</span></div></div>
+  </section>
 
   {% if locations %}
-  <div class="card mb-3"><div class="card-header">{% icon "globe" 17 %} Locations
-    <span class="card-actions small muted">Down when {{ monitor.quorum }} of {{ locations|length }} fail{{ monitor.quorum|pluralize:"s," }} · agents report with each heartbeat</span></div>
-    <div class="table-responsive"><table class="table table-sm align-middle">
-      <thead><tr><th>From</th><th>Result</th><th class="num">HTTP</th><th class="num">Time</th><th>Checked</th><th>Detail</th></tr></thead>
+  <section class="card ftable-card" aria-labelledby="loc-title">
+    <div class="ploc-head"><div><h2 class="section-title" id="loc-title">Locations</h2><p class="ft-sub mb-0">Down when {{ monitor.quorum }} of {{ locations|length }} fail{{ monitor.quorum|pluralize:"s," }}</p></div></div>
+    <table class="table table-hover align-middle ftable">
+      <thead><tr><th scope="col">From</th><th scope="col">Result</th><th scope="col">Response</th><th scope="col">Checked</th></tr></thead>
       <tbody>
       {% for loc in locations %}
-        <tr><td class="text-nowrap">{% if loc.server %}<a href="{% url 'fleet:server_detail' loc.server.pk %}">{{ loc.name }}</a>{% else %}{{ loc.name }}{% endif %}</td>
-          <td>{% if not loc.state or loc.stale %}<span class="status status-muted"><span class="status-dot"></span>No recent result</span>
-              {% elif loc.down %}<span class="status status-critical"><span class="status-dot"></span>Down</span>
-              {% elif not loc.state.ok %}<span class="status status-warning"><span class="status-dot"></span>Failing</span>
-              {% elif loc.state.degraded %}<span class="status status-warning"><span class="status-dot"></span>Slow</span>
-              {% else %}<span class="status status-good"><span class="status-dot"></span>Up</span>{% endif %}</td>
-          <td class="num">{{ loc.state.code|default_if_none:"—" }}</td>
-          <td class="num text-body-secondary">{% if loc.state.ms is not None %}{{ loc.state.ms }} ms{% else %}—{% endif %}</td>
-          <td class="text-body-secondary text-nowrap">{% if loc.at %}{{ loc.at|ago }}{% else %}never{% endif %}</td>
-          <td class="small text-body-secondary">{{ loc.detail }}</td></tr>
+        <tr><td class="ft-name">{% if loc.server %}<a class="ft-link" href="{% url 'fleet:server_detail' loc.server.pk %}">{{ loc.name }}</a>{% else %}<span class="fw-semibold">{{ loc.name }}</span>{% endif %}{% if loc.detail %}<span class="ft-sub">{{ loc.detail }}</span>{% endif %}</td>
+          <td class="ft-status"><span class="child-status status-{% if not loc.state or loc.stale %}muted{% elif loc.down %}critical{% elif not loc.state.ok or loc.state.degraded %}warning{% else %}good{% endif %}"><span class="status-dot" aria-hidden="true"></span>{% if not loc.state or loc.stale %}No recent result{% elif loc.down %}Down{% elif not loc.state.ok %}Failing{% elif loc.state.degraded %}Slow{% else %}Up{% endif %}</span></td>
+          <td class="sd-num" data-label="Response">{% if loc.state.ms is not None %}{{ loc.state.ms }} ms{% endif %}</td>
+          <td class="ft-seen">{% if loc.at %}{{ loc.at|ago }}{% endif %}</td></tr>
       {% endfor %}
       </tbody>
-    </table></div>
-  </div>
+    </table>
+  </section>
   {% endif %}
 </div>
 {% endpartialdef %}
 
 {% partialdef chart inline %}
-<div id="chart" class="card mb-3" hx-get="{% url 'monitors:detail' monitor.pk %}?part=chart&range={{ range_key }}" hx-trigger="every 60s" hx-swap="outerHTML">
-  <div class="card-header">{% icon "chart" 17 %} Response time
-    <div class="card-actions">
-      <div class="segmented" role="group" aria-label="Time range">
-        {% for r in ranges %}
-          <button type="button" class="{% if r == range_key %}active{% endif %}" {% if r == range_key %}aria-pressed="true"{% endif %}
-            hx-get="{% url 'monitors:detail' monitor.pk %}?part=chart&range={{ r }}" hx-target="#chart" hx-swap="outerHTML">{{ r }}</button>
-        {% endfor %}
-      </div>
+<section id="chart" class="card ftable-card" aria-labelledby="chart-title" hx-get="{% url 'monitors:detail' monitor.pk %}?part=chart&range={{ range_key }}" hx-trigger="every 60s [!document.hidden]" hx-swap="outerHTML">
+  <div class="ploc-head set-head sd-head">
+    <h2 class="section-title" id="chart-title">History</h2>
+    <div class="segmented" role="group" aria-label="Time range">
+      {% for r in ranges %}
+        <button type="button" class="{% if r == range_key %}active{% endif %}" aria-pressed="{% if r == range_key %}true{% else %}false{% endif %}"
+          hx-get="{% url 'monitors:detail' monitor.pk %}?part=chart&range={{ r }}" hx-target="#chart" hx-swap="outerHTML">{{ r }}</button>
+      {% endfor %}
     </div>
   </div>
-  <div class="card-body pt-4">{% sparkline series.points series.start series.end "Response time" series.ymax "ms" %}</div>
-</div>
+  <div class="card-body">{% if monitor.is_heartbeat %}{% sparkline series.points series.start series.end "Runtime" series.ymax "ms" %}{% else %}{% sparkline series.points series.start series.end "Response time" series.ymax "ms" %}{% endif %}</div>
+</section>
 {% endpartialdef %}
 
-<div class="row g-3">
-  <div class="col-12 col-xl-5"><div class="card h-100"><div class="card-header">{% icon "alert" 17 %} Incidents</div>
-    <div class="table-responsive"><table class="table table-sm align-middle">
-      <thead><tr><th>Started</th><th>Duration</th><th>Reason</th></tr></thead>
-      <tbody>
-      {% for inc in incidents %}
-        <tr><td class="text-nowrap">{{ inc.started|date:"M j, H:i" }}{% if not inc.ended %} <span class="status status-critical ms-1"><span class="status-dot"></span>Ongoing</span>{% endif %}</td>
-          <td class="text-nowrap">{{ inc.duration|duration_td }}</td><td class="text-body-secondary small">{{ inc.error|default:"check failed" }}</td></tr>
-      {% empty %}<tr><td colspan="3" class="empty-small">{% icon "check" 16 %} No failures in the last 14 days.</td></tr>{% endfor %}
-      </tbody>
-    </table></div>
-  </div></div>
-  <div class="col-12 col-xl-7"><div class="card h-100"><div class="card-header">{% icon "layers" 17 %} Recent checks</div>
-    <div class="table-responsive"><table class="table table-sm table-hover align-middle">
-      <thead><tr><th>When</th>{% if locations %}<th>From</th>{% endif %}<th>Result</th><th class="num">HTTP</th><th class="num">Time</th><th>Detail</th></tr></thead>
-      <tbody>
-      {% for c in recent %}
-        <tr><td class="text-body-secondary text-nowrap">{{ c.checked_at|ago }}</td>
-          {% if locations %}<td class="text-nowrap">{{ c.location_name|default:"dashboard" }}</td>{% endif %}
-          <td>{% if c.ok %}<span class="status status-good"><span class="status-dot"></span>OK</span>{% else %}<span class="status status-critical"><span class="status-dot"></span>Failed</span>{% endif %}</td>
-          <td class="num">{{ c.status_code|default_if_none:"—" }}</td>
-          <td class="num text-body-secondary">{% if c.response_ms is not None %}{{ c.response_ms }} ms{% else %}—{% endif %}</td>
-          <td class="small text-body-secondary text-truncate" style="max-width: 16rem">{{ c.error }}</td></tr>
-      {% empty %}<tr><td colspan="6" class="empty-small">No checks yet. The relay process runs them; the first one happens within seconds.</td></tr>{% endfor %}
-      </tbody>
-    </table></div>
-  </div></div>
+<section class="card ftable-card" aria-labelledby="inc-title">
+  <div class="ploc-head"><h2 class="section-title" id="inc-title">Incidents</h2></div>
+  <table class="table align-middle ftable ap-log">
+    <thead><tr><th scope="col">What happened</th><th scope="col">Lasted</th><th scope="col">Started</th></tr></thead>
+    <tbody>
+    {% for inc in incidents %}{% if forloop.counter == 6 %}</tbody><tbody class="collapse" id="older-incidents">{% endif %}
+      <tr><td class="ft-name">{{ inc.error|default:"Check failed" }}</td>
+        <td class="ft-status">{% if inc.ended %}{{ inc.duration|duration_td }}{% else %}<span class="child-status status-critical"><span class="status-dot" aria-hidden="true"></span>Ongoing, {{ inc.duration|duration_td }}</span>{% endif %}</td>
+        <td class="ft-seen">{{ inc.started|date:"j M, H:i" }}</td></tr>
+    {% empty %}<tr class="ft-none"><td colspan="3">None in the last 14 days.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% if incidents|length > 5 %}<button class="ft-more collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#older-incidents" aria-expanded="false" aria-controls="older-incidents"><span class="when-closed">Show older</span><span class="when-open">Show fewer</span></button>{% endif %}
+</section>
+
+<section class="card ftable-card" aria-labelledby="checks-title">
+  <div class="ploc-head"><h2 class="section-title" id="checks-title">Recent checks</h2></div>
+  <table class="table align-middle ftable ap-log">
+    <thead><tr><th scope="col">Result</th><th scope="col">Response</th><th scope="col">When</th></tr></thead>
+    <tbody>
+    {% for c in recent %}{% if forloop.counter == 6 %}</tbody><tbody class="collapse" id="older-checks">{% endif %}
+      <tr><td class="ft-name"><span class="child-status status-{% if not c.ok %}critical{% elif c.degraded %}warning{% else %}good{% endif %}"><span class="status-dot" aria-hidden="true"></span>{% if not c.ok %}Failed{% elif c.degraded %}Slow{% else %}OK{% endif %}</span>{% if c.error or locations %}<span class="ft-sub">{% if locations %}{{ c.location_name|default:"This dashboard"|capfirst }}{% if c.error %}: {% endif %}{% endif %}{{ c.error }}</span>{% endif %}</td>
+        <td class="ft-status">{% if c.response_ms is not None %}{{ c.response_ms }} ms{% endif %}</td>
+        <td class="ft-seen">{{ c.checked_at|ago }}</td></tr>
+    {% empty %}<tr class="ft-none"><td colspan="3">{% if monitor.is_heartbeat %}No pings yet.{% else %}No checks yet. The first one runs in a few seconds.{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% if recent|length > 5 %}<button class="ft-more collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#older-checks" aria-expanded="false" aria-controls="older-checks"><span class="when-closed">Show older</span><span class="when-open">Show fewer</span></button>{% endif %}
+</section>
+
+<section class="card ftable-card" aria-labelledby="how-title">
+  <div class="ploc-head set-head"><h2 class="section-title" id="how-title">How it's checked</h2></div>
+  <table class="table align-middle ftable ft-pairs sd-about"><tbody>
+    {% if monitor.is_heartbeat %}<tr><th scope="row">Expected</th><td>Every {{ monitor.options.period_seconds|every }}, with {{ monitor.options.grace_seconds|every }} to spare</td></tr>
+    {% else %}<tr><th scope="row">Schedule</th><td>Every {{ monitor.interval_seconds|every }}, waiting up to {{ monitor.timeout_seconds }} s for an answer</td></tr>{% endif %}
+    {% if monitor.kind == "http" %}<tr><th scope="row">Up when</th><td>{{ monitor.method }} answers HTTP {{ monitor.expected_status }}{% if monitor.keyword %} {% if monitor.options.keyword_absent %}without{% else %}with{% endif %} “{{ monitor.keyword }}”{% endif %}</td></tr>{% endif %}
+    {% if not monitor.is_heartbeat and monitor.kind != "domain" %}<tr><th scope="row">Down after</th><td>{{ monitor.failure_threshold }} failed check{{ monitor.failure_threshold|pluralize }} in a row</td></tr>{% endif %}
+    {% if monitor.server %}<tr><th scope="row">Server</th><td><a href="{% url 'fleet:server_detail' monitor.server_id %}">{{ monitor.server.name }}</a></td></tr>{% endif %}
+  </tbody></table>
+</section>
 </div>
 {% endblock %}

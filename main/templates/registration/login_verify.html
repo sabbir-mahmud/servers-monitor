@@ -10,14 +10,14 @@
         {% if error %}<div class="alert alert-danger mb-0" role="alert">{% icon "alert" %}<div>{{ error }}</div></div>{% endif %}
         <div>
           <label class="form-label" for="id_code">Authentication code</label>
-          <div class="input-icon">{% icon "shield" 16 %}
-            <input class="form-control form-control-lg otp-input" id="id_code" name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required autofocus placeholder="123 456" maxlength="20">
+          <div class="input-icon">
+            <input class="form-control otp-input" id="id_code" name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required autofocus placeholder="123 456" maxlength="20">
           </div>
           <div class="form-text">Lost your phone? Enter one of your recovery codes instead.</div>
         </div>
-        <button class="btn btn-primary btn-lg w-100 login-submit">
+        <button class="btn btn-primary w-100 login-submit">
           <span class="spinner" aria-hidden="true"></span><span class="login-submit-label">Verify</span>
         </button>
       </form>
-      <p class="login-note"><a href="{% url 'login' %}">Start over</a></p>
 {% endblock %}
+{% block auth_foot %}<p class="login-note"><a href="{% url 'login' %}">Start over</a></p>{% endblock %}

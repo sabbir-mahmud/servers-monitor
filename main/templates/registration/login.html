@@ -2,47 +2,38 @@
 {% load monitor %}
 {% block auth_title %}Sign in{% endblock %}
 {% block auth_form %}
-      <div class="login-heading">
-        <h1>Welcome back</h1>
-        <p>Sign in to {{ SITE_NAME }} to continue.</p>
-      </div>
+      <div class="login-heading"><h1>Sign in</h1></div>
+      {% for message in messages %}<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %}" role="status">{% if message.tags == 'success' %}{% icon "check" %}{% else %}{% icon "alert" %}{% endif %}<div>{{ message }}</div></div>{% endfor %}
+      {% if SSO_ENABLED and request.GET.sso == "failed" %}<div class="alert alert-danger" role="alert">{% icon "alert" %}<div>Single sign-on didn't let you in. Your account at {{ SSO_NAME }} may not be in a group allowed to use this dashboard, or its email isn't verified there. Ask an administrator.</div></div>{% endif %}
 
-      <form method="post" class="form-section" data-loading-form novalidate>{% csrf_token %}
+      <form method="post" class="form-section" data-loading-form="Signing in…" novalidate>{% csrf_token %}
         {% if form.non_field_errors %}<div class="alert alert-danger mb-0" role="alert">{% icon "alert" %}<div>{{ form.non_field_errors|join:" " }}</div></div>{% endif %}
-
         <div>
           <label class="form-label" for="id_username">Username or email</label>
-          <div class="input-icon">{% icon "user" 16 %}
-            <input class="form-control form-control-lg" id="id_username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus value="{{ form.username.value|default:'' }}" placeholder="you or you@company.com">
-          </div>
+          <input class="form-control" id="id_username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus value="{{ form.username.value|default:'' }}">
+          {% for e in form.username.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
         </div>
-
         <div>
           <div class="d-flex justify-content-between align-items-baseline">
             <label class="form-label" for="id_password">Password</label>
-            <a class="small fw-medium" href="{% url 'password_forgot' %}">Forgot password?</a>
+            <a class="ft-action" href="{% url 'password_forgot' %}">Forgot password?</a>
           </div>
-          <div class="input-icon has-trailing">{% icon "lock" 16 %}
-            <input class="form-control form-control-lg" type="password" id="id_password" name="password" autocomplete="current-password" required placeholder="Enter your password" aria-describedby="caps-hint">
+          <div class="input-icon has-trailing">
+            <input class="form-control" type="password" id="id_password" name="password" autocomplete="current-password" required aria-describedby="caps-hint">
             <button type="button" class="input-trailing" data-toggle-password="#id_password" aria-label="Show password" aria-pressed="false">
               <span data-when="hidden">{% icon "eye" 17 %}</span><span data-when="shown" hidden>{% icon "eye-off" 17 %}</span>
             </button>
           </div>
+          {% for e in form.password.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
           <div class="caps-hint" id="caps-hint" hidden>{% icon "alert" 13 %} Caps Lock is on</div>
         </div>
-
         <input type="hidden" name="next" value="{{ next }}">
-        <button class="btn btn-primary btn-lg w-100 login-submit">
-          <span class="spinner" aria-hidden="true"></span><span class="login-submit-label">Sign in</span>
-        </button>
+        <button class="btn btn-primary w-100 login-submit"><span class="spinner" aria-hidden="true"></span><span class="login-submit-label">Sign in</span></button>
       </form>
 
       {% if SSO_ENABLED %}
       <div class="login-divider"><span>or</span></div>
-      <a class="btn btn-outline-secondary btn-lg w-100" href="{% url 'oidc_authentication_init' %}{% if next %}?next={{ next|urlencode }}{% endif %}">{% icon "key" %} Sign in with {{ SSO_NAME }}</a>
-      {% if request.GET.sso == "failed" %}<div class="alert alert-danger mt-3 mb-0" role="alert">{% icon "alert" %}<div>Single sign-on didn't let you in. Your account at {{ SSO_NAME }} may not be in a group allowed to use this dashboard, or its email isn't verified there. Ask an administrator.</div></div>{% endif %}
+      <a class="btn btn-outline-secondary w-100" href="{% url 'oidc_authentication_init' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Sign in with {{ SSO_NAME }}</a>
       {% endif %}
-      {% for message in messages %}<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} mt-3 mb-0" role="status">{% icon "check" %}<div>{{ message }}</div></div>{% endfor %}
-      <p class="login-note">{% if allow_signup %}New here? <a href="{% url 'signup' %}">Create an account</a>{% else %}No account? Ask for an invitation.{% endif %}</p>
-      <p class="login-note mt-1">{% icon "lock" 13 %} Attempts are rate-limited and audited.</p>
 {% endblock %}
+{% block auth_foot %}<p class="login-note">{% if allow_signup %}New here? <a href="{% url 'signup' %}">Create an account</a>{% else %}No account? Ask for an invitation.{% endif %}</p>{% endblock %}

@@ -4,177 +4,155 @@
 {% block content %}
 <a class="back-link" href="{% url 'automations:list' %}">{% icon "arrow-left" 15 %} Automations</a>
 
-<header class="auto-hero">
-  {% include "automations/_mark.html" with size="lg" %}
-  <div class="auto-hero-text">
-    <h1 class="page-title">{{ a.name }}{% if not a.is_enabled %} <span class="chip">Off</span>{% endif %}</h1>
-    <div class="auto-hero-sub"><span class="auto-kind is-{{ a.kind }}">{{ a.get_kind_display }}</span><span class="{% if a.kind != 'script' %}mono{% endif %}">{{ a.summary }}</span></div>
-    {% if a.description %}<p class="auto-hero-desc">{{ a.description }}</p>{% endif %}
+<header class="profile-head">
+  <span class="avatar avatar-lg avatar-shared" aria-hidden="true">{% if a.kind == "deploy" %}{% icon "rocket" 24 %}{% elif a.kind == "script" %}{% icon "code" 24 %}{% else %}{% icon "play" 24 %}{% endif %}</span>
+  <div class="min-w-0 flex-grow-1">
+    <h1 class="page-title">{{ a.name }}</h1>
+    <div class="profile-sub">
+      {% if not a.is_enabled %}<span class="fw-semibold">Turned off</span>{% endif %}
+      <span class="text-wrap-any">{% if a.description %}{{ a.description }}{% elif a.kind == "deploy" %}Deploys {{ a.summary }}{% else %}{{ a.summary }}{% endif %}</span>
+    </div>
   </div>
-  <div class="auto-hero-actions">
-    {% if can_edit %}<a class="btn btn-outline-secondary" href="{% url 'automations:update' a.pk %}">{% icon "edit" %} Edit</a>{% endif %}
+  <div class="page-actions">
+    {% if can_edit %}<a class="btn btn-outline-secondary" href="{% url 'automations:update' a.pk %}">Edit</a>{% endif %}
     {% if can_run and a.is_enabled %}
       {% if targets %}
-      <a class="btn btn-outline-secondary" href="{% url 'automations:run_now' a.pk %}" title="Run on servers you choose">{% icon "server" %} Run on…</a>
       <form method="post" action="{% url 'automations:run_now' a.pk %}" data-confirm="Run {{ a.name }} on {{ targets|length }} server{{ targets|length|pluralize }}{% if a.kind == 'deploy' %} (latest commit on {{ a.branch }}){% endif %}?">{% csrf_token %}
         <input type="hidden" name="quick" value="1">
-        <button class="btn btn-primary">{% if a.kind == "deploy" %}{% icon "rocket" %} Deploy latest{% else %}{% icon "play" %} Run now{% endif %}</button></form>
+        <button class="btn btn-primary">{% if a.kind == "deploy" %}Deploy latest{% else %}Run now{% endif %}</button></form>
       {% else %}
-      <a class="btn btn-primary" href="{% url 'automations:run_now' a.pk %}">{% icon "play" %} Run on…</a>
+      <a class="btn btn-primary" href="{% url 'automations:run_now' a.pk %}">Run…</a>
       {% endif %}
+    {% endif %}
+    {% if can_run and a.is_enabled and targets or perms.automations.delete_automation %}
+    <div class="dropdown">
+      <button class="btn btn-outline-secondary btn-icon" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions">{% icon "more" %}</button>
+      <div class="dropdown-menu dropdown-menu-end">
+        {% if can_run and a.is_enabled and targets %}<a class="dropdown-item" href="{% url 'automations:run_now' a.pk %}">{% icon "server" 16 %}<span><span class="d-block">Run on other servers</span><small>Choose where, just this once</small></span></a>{% endif %}
+        {% if perms.automations.delete_automation %}
+        {% if can_run and a.is_enabled and targets %}<div class="dropdown-divider"></div>{% endif %}
+        <a class="dropdown-item text-danger-soft" href="{% url 'automations:delete' a.pk %}">{% icon "trash" 16 %}<span><span class="d-block">Delete automation</span><small>Past runs stay in Activity</small></span></a>
+        {% endif %}
+      </div>
+    </div>
     {% endif %}
   </div>
 </header>
 
-<div class="auto-stats">
-  <div class="auto-stat">
-    <span class="auto-stat-label">Last run</span>
-    {% if last_run %}<a class="auto-stat-value auto-last-status is-{{ last_run.status }}" href="{% url 'automations:run' a.pk last_run.pk %}">{{ last_run.get_status_display }}</a>
-      <span class="auto-stat-sub">{{ last_run.created_at|ago }} · {{ last_run.get_trigger_display|lower }}</span>
-    {% else %}<span class="auto-stat-value muted">Never</span><span class="auto-stat-sub">No runs yet</span>{% endif %}
-  </div>
-  <div class="auto-stat">
-    <span class="auto-stat-label">Success</span>
-    {% if success_rate is not None %}<span class="auto-stat-value{% if success_rate < 80 %} text-critical{% endif %}">{{ success_rate }}%</span>
-      <span class="auto-stat-sub">of the last {{ finished_count }} finished</span>
-    {% else %}<span class="auto-stat-value muted">—</span><span class="auto-stat-sub">Nothing finished yet</span>{% endif %}
-  </div>
-  <div class="auto-stat">
-    <span class="auto-stat-label">Typical time</span>
-    {% if typical %}<span class="auto-stat-value">{{ typical|duration_td }}</span><span class="auto-stat-sub">median run</span>
-    {% else %}<span class="auto-stat-value muted">—</span><span class="auto-stat-sub">&nbsp;</span>{% endif %}
-  </div>
-  <div class="auto-stat">
-    <span class="auto-stat-label">Next run</span>
-    {% if a.cron and a.next_run_at and a.is_enabled %}<span class="auto-stat-value">{{ a.next_run_at|until|capfirst }}</span><span class="auto-stat-sub">{{ a.next_run_at|date:"D M j, H:i" }}</span>
-    {% elif a.on_push %}<span class="auto-stat-value">On push</span><span class="auto-stat-sub">to <span class="mono">{{ a.branch }}</span></span>
-    {% else %}<span class="auto-stat-value">By hand</span><span class="auto-stat-sub">when someone runs it</span>{% endif %}
-  </div>
+<div class="stack">
+<div data-sort="runs">
+{% partialdef history inline %}
+<div id="history" class="stack-in" {% if has_open %}hx-get="{% url 'automations:detail' a.pk %}" hx-trigger="every 3s [!document.hidden]" hx-swap="outerHTML"{% endif %}>
+  <section class="card ftable-card" aria-label="Right now">
+  <table class="table align-middle ftable ft-pairs">
+    <tbody>
+      <tr><th scope="row">Last run</th>{% if last_run %}<td>{% state "run" last_run.status %}</td><td>{{ last_run.created_at|ago|capfirst }}, {{ last_run.get_trigger_display|lower }}</td>{% else %}<td colspan="2">Not run yet</td>{% endif %}</tr>
+      {% if a.last_error %}<tr><th scope="row">Schedule</th><td class="text-critical">Couldn't start</td><td>{{ a.last_error }}</td></tr>{% endif %}
+      <tr><th scope="row">Next run</th>{% if not a.is_enabled %}<td>None</td><td>Turned off, so nothing starts it</td>{% elif a.cron and a.next_run_at %}<td>{{ a.next_run_at|until|capfirst }}</td><td>{{ a.next_run_at|date:"D j M, H:i" }}{% if a.on_push %}, or on the next push to {{ a.branch }}{% endif %}</td>{% elif a.on_push %}<td>On push</td><td>When something is pushed to {{ a.branch }}</td>{% else %}<td>By hand</td><td>When someone runs it</td>{% endif %}</tr>
+      {% if success_rate is not None %}<tr><th scope="row">Success</th><td{% if success_rate < 80 %} class="text-critical"{% endif %}>{{ success_rate }}%</td><td>{% if finished_count == 1 %}Only one run has finished{% else %}Of the last {{ finished_count }} finished runs{% endif %}</td></tr>{% endif %}
+      {% if typical %}<tr><th scope="row">Usually takes</th><td>{{ typical|duration_td }}</td><td></td></tr>{% endif %}
+    </tbody>
+  </table>
+  </section>
+
+  <section class="card ftable-card" aria-labelledby="runs-title">
+    <div class="ploc-head"><h2 class="section-title" id="runs-title">Runs</h2></div>
+    <table class="table table-hover align-middle ftable auto-list">
+      <thead><tr><th scope="col">Run</th><th scope="col">Result</th><th scope="col">Took</th><th scope="col">When</th><th><span class="visually-hidden">Approve or open</span></th></tr></thead>
+      <tbody>
+      {% for r in runs %}
+        <tr{% if forloop.counter > 5 and r.status != "waiting" %} class="sd-more"{% endif %}>
+          <td class="ft-name"><a class="ft-link" href="{% url 'automations:run' a.pk r.pk %}">{% if a.kind == "deploy" %}{{ r.title }}{% else %}{{ r.get_trigger_display }}{% if r.requested_by %}, {{ r.requested_by }}{% endif %}{% endif %}</a>{% if a.kind == "deploy" %}<span class="ft-sub text-wrap-any"><span class="mono">{{ r.short_sha }}</span>, {% firstof r.author r.requested_by r.get_trigger_display|lower %}</span>{% endif %}{% if r.note %}<span class="ft-sub text-wrap-any">{{ r.note }}</span>{% endif %}</td>
+          <td class="ft-status">{% state "run" r.status %}</td>
+          <td class="sd-num auto-took" data-label="Took">{% if r.duration %}{% if r.status == "succeeded" or r.status == "failed" %}{{ r.duration|duration_td }}{% endif %}{% endif %}</td>
+          <td class="ft-seen" title="{{ r.created_at|date:'M j, H:i:s' }}">{{ r.created_at|ago }}</td>
+          {% if r.status == "waiting" and can_approve %}
+          <td class="sd-act auto-decide"><form method="post" action="{% url 'automations:decide' a.pk r.pk 'reject' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Reject</button></form>
+            <form method="post" action="{% url 'automations:decide' a.pk r.pk 'approve' %}">{% csrf_token %}<button class="btn btn-sm btn-primary">Approve</button></form></td>
+          {% else %}<td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td>{% endif %}
+        </tr>
+      {% empty %}
+        <tr class="ft-none"><td colspan="5">{% if a.on_push %}No runs yet. Push to {{ a.branch }} once the webhook is set up, or deploy now.{% elif a.cron and a.next_run_at and a.is_enabled %}No runs yet. The first is {{ a.next_run_at|date:"D j M, H:i" }}.{% else %}No runs yet.{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if runs|length > 5 %}<button type="button" class="ft-more" data-show-all><span class="show-all">Show older</span><span class="show-few">Show fewer</span></button>{% endif %}
+  </section>
+</div>
+{% endpartialdef %}
 </div>
 
-<div class="auto-layout">
-  <div class="stack">
-  {% partialdef history inline %}
-  <section id="history" class="card" {% if has_open %}hx-get="{% url 'automations:detail' a.pk %}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
-    <div class="card-header">{% icon "layers" 17 %} Runs
-      {% if runs %}<div class="card-actions"><span class="run-strip is-lg" aria-label="Last {{ strip|length }} runs, oldest first">
-        {% for x in strip_pad %}<span class="run-tick is-empty"></span>{% endfor %}
-        {% for r in strip %}<a class="run-tick is-{{ r.status }}" href="{% url 'automations:run' a.pk r.pk %}" title="{{ r.get_status_display }} · {{ r.created_at|date:'M j, H:i' }}"></a>{% endfor %}
-      </span></div>{% endif %}
-    </div>
-    {% if runs %}
-    <ul class="auto-runs" role="list">
-      {% for r in runs %}
-      <li class="auto-run is-{{ r.status }}">
-        <a class="auto-run-main" href="{% url 'automations:run' a.pk r.pk %}">
-          {% include "automations/_badge.html" with run=r %}
-          <span class="auto-run-text">
-            <span class="auto-run-msg">{% if a.kind == "deploy" %}{{ r.title }}{% else %}{{ r.get_trigger_display }}{% if r.requested_by %} by {{ r.requested_by }}{% endif %}{% endif %}{% if r.note %} <span class="muted fw-normal">· {{ r.note }}</span>{% endif %}</span>
-            <span class="auto-run-meta">{% if a.kind == "deploy" %}<span class="mono">{{ r.short_sha }}</span>{% if r.author %} · {{ r.author }}{% endif %} · {{ r.get_trigger_display }}{% if r.requested_by %} by {{ r.requested_by }}{% endif %} · {% endif %}{{ r.created_at|date:"M j, H:i" }} · {{ r.created_at|ago }}</span>
-          </span>
-          <span class="auto-run-time">{% if r.status == "succeeded" or r.status == "failed" %}{% if r.duration %}{{ r.duration|duration_td }}{% endif %}{% endif %}</span>
-        </a>
-        {% if r.status == "waiting" and can_approve %}
-        <div class="auto-run-actions">
-          <form method="post" action="{% url 'automations:decide' a.pk r.pk 'approve' %}">{% csrf_token %}<button class="btn btn-sm btn-primary">Approve</button></form>
-          <form method="post" action="{% url 'automations:decide' a.pk r.pk 'reject' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Reject</button></form>
-        </div>
-        {% endif %}
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <div class="card-body auto-runs-empty">{% icon "layers" 22 %}
-      <div><b>No runs yet</b><span>{% if a.on_push %}Push to <span class="mono">{{ a.branch }}</span> once the webhook is set up, or deploy now.{% elif a.cron and a.next_run_at %}The first run is {{ a.next_run_at|date:"D M j, H:i" }}.{% else %}Run it when you need it.{% endif %}</span></div></div>
-    {% endif %}
-  </section>
-  {% endpartialdef %}
+<section class="card ftable-card" aria-labelledby="servers-title">
+  <div class="ploc-head"><div><h2 class="section-title" id="servers-title">Servers</h2>{% if a.groups.all or a.environments %}<p class="ft-sub mb-0">Includes everything in {% for g in a.groups.all %}{{ g.name }}{% if not forloop.last or a.environments %}, {% endif %}{% endfor %}{{ a.environments|join:", " }}, checked again at each run</p>{% endif %}</div></div>
+  <table class="table table-hover align-middle ftable">
+    <thead><tr><th scope="col">Name</th><th scope="col">{% if a.kind == "deploy" %}Commit{% else %}Ready{% endif %}</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+    <tbody>
+    {% if a.kind == "deploy" %}{% for t in commits %}
+      <tr><td class="ft-name"><a class="ft-link" href="{% url 'fleet:server_detail' t.server.pk %}">{{ t.server.name }}</a><span class="ft-sub">{{ t.server.get_environment_display }}</span></td>
+        <td class="ft-status">{% if not t.server.supports_deploy %}<span class="child-status status-warning"><span class="status-dot" aria-hidden="true"></span>Agent too old</span><span class="ft-sub">Needs 2.4 or newer</span>
+          {% elif not t.app %}<span class="child-status status-warning"><span class="status-dot" aria-hidden="true"></span>App not set up</span>
+          {% elif t.sha %}<span class="child-status status-{% if not last_good.sha %}muted{% elif t.sha == last_good.sha %}good{% else %}warning{% endif %}"><span class="status-dot" aria-hidden="true"></span>{% if not last_good.sha %}Deployed{% elif t.sha == last_good.sha %}Up to date{% else %}On another commit{% endif %}</span><span class="ft-sub mono">{{ t.sha|slice:":7" }}</span>
+          {% else %}<span class="child-status status-muted"><span class="status-dot" aria-hidden="true"></span>Not deployed yet</span>{% endif %}</td>
+        <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td></tr>
+    {% empty %}<tr class="ft-none"><td colspan="3">None saved. You choose servers each time you run it.</td></tr>{% endfor %}
+    {% else %}{% for s in targets %}
+      <tr><td class="ft-name"><a class="ft-link" href="{% url 'fleet:server_detail' s.pk %}">{{ s.name }}</a><span class="ft-sub">{{ s.get_environment_display }}</span></td>
+        <td class="ft-status">{% if a.needs_shell and not s.shell_enabled %}<span class="child-status status-warning"><span class="status-dot" aria-hidden="true"></span>Shell is off</span><span class="ft-sub">It's skipped there</span>{% else %}<span class="child-status status-good"><span class="status-dot" aria-hidden="true"></span>Yes</span>{% endif %}</td>
+        <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td></tr>
+    {% empty %}<tr class="ft-none"><td colspan="3">None saved. You choose servers each time you run it.</td></tr>{% endfor %}{% endif %}
+    </tbody>
+  </table>
+</section>
 
-  {% if a.kind == "script" %}
-  <section class="card"><div class="card-header">{% icon "code" 17 %} Script <span class="chip ms-1">{{ a.get_interpreter_display }}</span><div class="card-actions"><span class="muted small">{{ a.line_count }} line{{ a.line_count|pluralize }}</span></div></div>
-    <pre class="auto-code">{{ a.body }}</pre></section>
-  {% elif a.kind == "deploy" and a.steps %}
-  <section class="card"><div class="card-header">{% icon "code" 17 %} Deploy steps</div><pre class="auto-code">{{ a.steps }}</pre></section>
-  {% elif a.kind == "action" and a.action == "shell" %}
-  <section class="card"><div class="card-header">{% icon "terminal" 17 %} Command</div><pre class="auto-code">{{ a.args.command }}</pre></section>
-  {% endif %}
-  </div>
+<section class="card ftable-card" aria-labelledby="how-title">
+  <div class="ploc-head set-head"><h2 class="section-title" id="how-title">How it runs</h2></div>
+  <table class="table align-middle ftable ft-pairs sd-about"><tbody>
+    <tr><th scope="row">Starts</th><td>{% if a.cron %}<span title="{{ a.cron }}">{{ a.cron|cron_label|capfirst }}</span>, {% if a.on_push %}on every push to {{ a.branch }}, {% endif %}or by hand{% elif a.on_push %}On every push to {{ a.branch }}, or by hand{% else %}By hand{% endif %}</td></tr>
+    <tr><th scope="row">Approval</th><td>{% if a.require_approval %}An Admin approves scheduled runs and pushes{% else %}Not needed{% endif %}</td></tr>
+    <tr><th scope="row">Rollout</th><td>{% if a.strategy == "rolling" %}{{ a.batch_size }} server{{ a.batch_size|pluralize }} at a time{% if a.pause_seconds %}, {{ a.pause_seconds }} s apart{% endif %}{% if a.stop_on_failure %}, stopping if one fails{% endif %}{% else %}All servers at once{% endif %}</td></tr>
+    {% if a.kind == "deploy" %}<tr><th scope="row">Repository</th><td>{{ a.repo_label }}</td></tr>
+    <tr><th scope="row">App</th><td>{{ a.app }}</td></tr>{% endif %}
+    {% if a.kind == "script" %}<tr><th scope="row">Language</th><td>{{ a.get_interpreter_display }}</td></tr>{% endif %}
+  </tbody></table>
+</section>
 
-  <div class="stack">
-    <section class="card">
-      <div class="card-header">{% icon "wrench" 17 %} How it runs</div>
-      <dl class="auto-facts">
-        <div><dt>Starts</dt><dd>{% include "automations/_starts.html" %}</dd></div>
-        <div><dt>Approval</dt><dd>{% if a.require_approval %}An Admin approves scheduled runs and pushes{% else %}Not needed{% endif %}</dd></div>
-        <div><dt>Rollout</dt><dd>{% if a.strategy == "rolling" %}Batches of {{ a.batch_size }}{% if a.pause_seconds %}, {{ a.pause_seconds }} s apart{% endif %}{% if a.stop_on_failure %}, stops on a failure{% endif %}{% else %}All servers at once{% endif %}</dd></div>
-        {% if a.kind == "deploy" %}<div><dt>Repository</dt><dd><span class="mono">{{ a.repo_label }}</span><br><span class="muted">app <span class="mono">{{ a.app }}</span> on the servers</span></dd></div>{% endif %}
-      </dl>
-    </section>
+{% if code %}
+<section class="card ftable-card" aria-labelledby="code-title">
+  <div class="ploc-head"><h2 class="section-title" id="code-title">{% if a.kind == "script" %}Script{% elif a.kind == "deploy" %}Deploy steps{% else %}Command{% endif %}</h2></div>
+  <pre class="auto-code" tabindex="0">{{ code }}</pre>
+</section>
+{% endif %}
 
-    <section class="card">
-      <div class="card-header">{% icon "server" 17 %} Servers <div class="card-actions"><span class="muted small">{{ targets|length }}</span></div></div>
-      {% if a.kind == "deploy" and commits %}
-      <ul class="auto-targets" role="list">
-        {% for t in commits %}
-        <li>
-          <a class="fw-semibold" href="{% url 'fleet:server_detail' t.server.pk %}">{{ t.server.name }}</a>
-          {% if not t.server.supports_deploy %}<span class="auto-target-note is-warn">{% icon "alert" 12 %} Agent needs 2.4</span>
-          {% elif not t.app %}<span class="auto-target-note is-warn">{% icon "alert" 12 %} App not set up</span>
-          {% elif t.sha %}
-            <span class="auto-target-note"><span class="mono">{{ t.sha|slice:":7" }}</span>
-            {% if last_good and last_good.sha and t.sha == last_good.sha %}<span class="chip chip-good">current</span>{% elif last_good %}<span class="chip chip-warning" title="Not the last deployed commit">differs</span>{% endif %}</span>
-          {% else %}<span class="auto-target-note">Not deployed yet</span>{% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-      {% elif targets %}
-      <ul class="auto-targets" role="list">
-        {% for s in targets %}<li><a class="fw-semibold" href="{% url 'fleet:server_detail' s.pk %}">{{ s.name }}</a><span class="auto-target-note">{% if a.needs_shell and not s.shell_enabled %}<span class="is-warn">{% icon "alert" 12 %} shell off</span>{% else %}{{ s.environment }}{% endif %}</span></li>{% endfor %}
-      </ul>
-      {% else %}<div class="card-body empty-small">None saved: choose servers each time you run it.</div>{% endif %}
-      {% if a.groups.all or a.environments %}<div class="auto-targets-foot">Includes {% for g in a.groups.all %}group <b>{{ g.name }}</b>{% if not forloop.last or a.environments %}, {% endif %}{% endfor %}{% for e in a.environments %}<b>{{ e }}</b>{% if not forloop.last %}, {% endif %}{% endfor %}, resolved at each run.</div>{% endif %}
-    </section>
-
-    {% if a.cron and a.last_error %}
-    <div class="alert alert-danger mb-0" role="alert">{% icon "alert" %}<div><b>Last scheduled run couldn't start.</b> {{ a.last_error }}</div></div>
-    {% endif %}
-
-    {% if webhook_url %}
-    <section id="setup" class="card anchor">
-      <div class="card-header">{% icon "link" 17 %} Setup</div>
-      <div class="card-body auto-setup">
-        <div>
-          <div class="auto-setup-step"><span class="form-step-num">1</span> On each server, once</div>
-          <pre class="output auto-cmd" id="smctl-cmd">sudo smctl app add {{ a.app }} --repo {{ a.repo_url }} --branch {{ a.branch }} --path /var/www/{{ a.app }} --user deploy {% if a.steps %}--dashboard-steps{% else %}--deploy ./deploy.sh{% endif %}
+{% if webhook_url %}
+<section id="setup" class="card ftable-card anchor" aria-labelledby="setup-title">
+  <div class="ploc-head set-head"><h2 class="section-title" id="setup-title">Setup</h2></div>
+  <div class="set-row"><div class="set-name">On each server, once</div>
+    <div class="set-control auto-wide">
+      <div class="copy-block"><pre class="output" id="smctl-cmd">sudo smctl app add {{ a.app }} --repo {{ a.repo_url }} --branch {{ a.branch }} --path /var/www/{{ a.app }} --user deploy {% if a.steps %}--dashboard-steps{% else %}--deploy ./deploy.sh{% endif %}
 sudo smctl app test {{ a.app }}</pre>
-          <button type="button" class="btn btn-sm btn-outline-secondary" data-copy="#smctl-cmd">{% icon "copy" 13 %} <span data-copy-label>Copy</span></button>
-          <p class="form-text">Change the folder and user to suit. The user needs read access to the repo (a deploy key) and owns the folder.</p>
-        </div>
-        {% if a.on_push %}
-        <div>
-          <div class="auto-setup-step"><span class="form-step-num">2</span> In your git host, add a webhook</div>
-          <label class="form-label small">Payload URL</label>
-          <div class="copy-field"><code id="hook-url">{{ webhook_url }}</code><button type="button" class="icon-btn icon-btn-sm" data-copy="#hook-url" aria-label="Copy URL">{% icon "copy" 14 %}</button></div>
-          <label class="form-label small mt-2">Secret</label>
-          <div class="copy-field"><code id="hook-secret" class="is-secret">{{ webhook_secret }}</code>
-            <button type="button" class="icon-btn icon-btn-sm" data-reveal="#hook-secret" aria-label="Show secret">{% icon "eye" 14 %}</button>
-            <button type="button" class="icon-btn icon-btn-sm" data-copy="#hook-secret" aria-label="Copy secret">{% icon "copy" 14 %}</button></div>
-          <details class="auto-hosts">
-            <summary>Where to paste them</summary>
-            <ul>
-              <li><b>GitHub</b>: Settings → Webhooks → Add webhook. Content type <code>application/json</code>, the secret, "Just the push event".</li>
-              <li><b>GitLab</b>: Settings → Webhooks. The secret goes in "Secret token"; tick "Push events".</li>
-              <li><b>Gitea / Forgejo</b>: Settings → Webhooks → Add webhook → Gitea. Content type JSON, the secret, push events.</li>
-              <li><b>Bitbucket</b>: Repository settings → Webhooks. The secret, trigger "Repository push".</li>
-            </ul>
-          </details>
-          <form method="post" action="{% url 'automations:secret' a.pk %}" class="mt-2" data-confirm="Make a new secret? The webhook stops working until you paste the new one into your git host.">{% csrf_token %}
-            <button class="btn btn-sm btn-link px-0">{% icon "refresh" 13 %} New secret</button></form>
-        </div>
-        {% else %}<p class="form-text mb-0">Turn on "On every push" (Edit) to deploy automatically when you push.</p>{% endif %}
-      </div>
-    </section>
-    {% endif %}
-  </div>
+        <button type="button" class="btn btn-sm copy-btn" data-copy="#smctl-cmd"><span data-copy-label>Copy</span></button></div>
+      <p class="form-text mb-0">Change the folder and user to suit. The user owns the folder and needs read access to the repository (a deploy key).</p>
+    </div></div>
+  {% if a.on_push %}
+  <div class="set-row"><div class="set-name">Webhook address</div>
+    <div class="set-control auto-wide"><div class="copy-field"><code id="hook-url">{{ webhook_url }}</code><button type="button" class="btn btn-sm btn-link" data-copy="#hook-url" aria-label="Copy address">Copy</button></div>
+      <p class="form-text mb-0">Add it in your git host with the secret below, for push events only.</p></div></div>
+  <div class="set-row"><div class="set-name">Secret</div>
+    <div class="set-control auto-wide"><div class="copy-field"><code id="hook-secret" class="is-secret">{{ webhook_secret }}</code>
+      <button type="button" class="btn btn-sm btn-link" data-reveal="#hook-secret">Show or hide</button>
+      <button type="button" class="btn btn-sm btn-link" data-copy="#hook-secret" aria-label="Copy secret">Copy</button></div>
+      <form method="post" action="{% url 'automations:secret' a.pk %}" class="mt-2" data-confirm="Make a new secret? The webhook stops working until you paste the new one into your git host.">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">New secret</button></form></div></div>
+  <div class="set-row"><div class="set-name">Where to paste them</div>
+    <div class="set-control auto-wide"><ul class="auto-hosts">
+      <li><b>GitHub:</b> Settings, Webhooks, Add webhook. Content type <code>application/json</code>, then “Just the push event”.</li>
+      <li><b>GitLab:</b> Settings, Webhooks. The secret goes in “Secret token”; tick “Push events”.</li>
+      <li><b>Gitea or Forgejo:</b> Settings, Webhooks, Add webhook, Gitea. Content type JSON, push events.</li>
+      <li><b>Bitbucket:</b> Repository settings, Webhooks. Trigger “Repository push”.</li>
+    </ul></div></div>
+  {% else %}
+  <div class="set-row"><div class="set-name">Deploy on push</div><div class="set-control">Off. Turn on “On every push” in Edit to deploy by itself.</div></div>
+  {% endif %}
+</section>
+{% endif %}
 </div>
 {% endblock %}

@@ -25,11 +25,12 @@ class ServerForm(AccountFormMixin, forms.ModelForm):
             "report_interval",
             "is_enabled",
         ]
-        widgets = {"environment": forms.RadioSelect}
         labels = {"report_interval": "Report every (seconds)", "is_enabled": "Monitoring on"}
-
-    # One-click choices for the heartbeat; any value from 5 to 3600 still works.
-    INTERVAL_PRESETS = [(30, "30 s"), (60, "1 min"), (120, "2 min"), (300, "5 min")]
+        help_texts = {
+            "description": "Optional.",
+            "report_interval": "From 5 to 3600. Shorter spots trouble sooner; longer uses "
+            "fewer relay requests.",
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -38,13 +39,11 @@ class ServerForm(AccountFormMixin, forms.ModelForm):
             # A new server is always on; an unticked box would quietly create it disabled.
             del self.fields["is_enabled"]
         for field in self.fields.values():
-            if isinstance(field.widget, forms.RadioSelect):
-                continue
-            if isinstance(field.widget, forms.CheckboxInput):
+            if isinstance(field.widget, (forms.CheckboxInput, forms.CheckboxSelectMultiple)):
                 field.widget.attrs.setdefault("class", "form-check-input")
             elif isinstance(field.widget, forms.Select):
                 field.widget.attrs.setdefault("class", "form-select")
-            elif not isinstance(field.widget, forms.CheckboxSelectMultiple):
+            else:
                 field.widget.attrs.setdefault("class", "form-control")
 
     def clean_new_groups(self):

@@ -51,7 +51,9 @@ def _where(request) -> str:
     if app == "tenants":
         return "people" if name == "people" or "person" in name else name
     if app == "operations":
-        return "terminal" if "ssh" in name else "automations"
+        if "ssh" in name:  # developers open it from Servers
+            return "servers" if solo else "terminal"
+        return "automations"
     if app == "alerts":
         if "maintenance" in name:
             return "maintenance"
@@ -87,7 +89,7 @@ def build(request, counts: dict) -> list[Section]:
     if has("operations") and can("automations.view_automation"):
         machines.append(link("automations", "Automations", "zap", "automations:list",
                              **_badge(n("runs_waiting"), "waiting for approval", tone="warning")))  # fmt: skip
-    if has("operations") and can("operations.run_shell"):
+    if has("operations") and can("operations.run_shell") and not solo:
         machines.append(link("terminal", "Terminal", "terminal", "operations:ssh"))
 
     if can("alerts.view_alert"):

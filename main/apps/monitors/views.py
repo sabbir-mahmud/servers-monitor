@@ -14,8 +14,8 @@ from apps.fleet.views import MUTE_CHOICES
 from apps.tenants.scoping import AccountScopedMixin, get_scoped_or_404, scoped
 
 from . import checker, stats
-from .forms import MonitorForm, StatusPageForm
-from .models import Monitor, MonitorStatus, StatusPage
+from .forms import MonitorForm
+from .models import Monitor
 
 
 class MonitorListView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, ListView):
@@ -42,17 +42,7 @@ class MonitorListView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, Lis
             m.uptime_24h = uptime.get(m.pk)
             m.avg_ms = avg.get(m.pk)
             m.bar = bars.get(m.pk, [])
-        states = [m.display_status for m in monitors]
-        ctx.update(
-            monitors=monitors,
-            summary={
-                "total": len(monitors),
-                "up": states.count(MonitorStatus.UP),
-                "down": states.count(MonitorStatus.DOWN),
-                "paused": states.count(MonitorStatus.PAUSED),
-            },
-            overall_uptime=(sum(uptime.values()) / len(uptime)) if uptime else None,
-        )
+        ctx["monitors"] = monitors
         return ctx
 
 
@@ -84,13 +74,14 @@ class MonitorDetailView(StaffViewMixin, AccountScopedMixin, DetailView):
             zip([r["key"] for r in locations], [r["name"] for r in locations], strict=True)
         )
         for c in recent:
-            c.location_name = names.get(c.location, "removed server") if c.location else ""
+            c.location_name = names.get(c.location, "a removed server") if c.location else ""
         ctx.update(
             locations=locations,
             uptime={
-                label: stats.uptime_by_monitor(ids, h).get(m.pk)
-                for label, h in (("24h", 24), ("7d", 168), ("14d", 336))
-            },  # fmt: skip
+                "day": stats.uptime_by_monitor(ids, 24).get(m.pk),
+                "week": stats.uptime_by_monitor(ids, 168).get(m.pk),
+                "quarter": stats.long_uptime(m.pk, 90),
+            },
             avg_ms=stats.avg_response_by_monitor(ids, 24).get(m.pk),
             bar=stats.timelines(ids, hours=24, buckets=72)[m.pk],
             range_key=range_key,
@@ -140,23 +131,43 @@ def _locations(monitor) -> list[dict]:
     return rows
 
 
-FORM_SECTIONS = [
-    ("What to check", ["kind", "name", "url", "method", "target", "port", "tls", "record_type",
-                       "expected", "resolver", "period_seconds", "grace_seconds"]),
-    ("Schedule", ["interval_seconds", "timeout_seconds", "failure_threshold"]),
-    ("What counts as up", ["expected_status", "keyword", "keyword_absent", "slow_ms",
-                           "verify_tls", "follow_redirects"]),
-    ("Request", ["body", "headers", "clear_headers"]),
-    ("Where from", ["probe_servers", "agents_only", "quorum"]),
-    ("Organise", ["server", "is_enabled"]),
+# What most people fill in, and the rest under "More options". The form's script hides the
+# fields that don't apply to the chosen type.
+BASIC_FIELDS = ["kind", "name", "url", "target", "port", "record_type", "period_seconds",
+                "grace_seconds", "interval_seconds", "server", "is_enabled"]  # fmt: skip
+MORE_FIELDS = [
+    ("When it counts as down", ["timeout_seconds", "failure_threshold", "expected_status",
+                                "keyword", "keyword_absent", "expected", "slow_ms", "verify_tls"]),
+    ("Request", ["method", "follow_redirects", "body", "headers", "clear_headers", "tls",
+                 "resolver"]),
+    ("Checked from", ["probe_servers", "agents_only", "quorum"]),
 ]  # fmt: skip
 
 
-class MonitorCreateView(StaffViewMixin, AccountScopedMixin, CreateView):
-    permission_required = "monitors.add_monitor"
+class MonitorFormMixin:
     template_name = "monitors/form.html"
     form_class = MonitorForm
-    extra_context = {"sections": FORM_SECTIONS}
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        form = ctx["form"]
+        # A new application is on (a hidden field says so); with no servers, there is
+        # nowhere else to check from.
+        skip = {"is_enabled"} if self.object is None else set()
+        if not form.fields["probe_servers"].queryset.exists():
+            skip |= {"probe_servers", "agents_only", "quorum"}
+
+        def pick(names):
+            return [form[n] for n in names if n in form.fields and n not in skip]
+
+        more = [(title, fields) for title, names in MORE_FIELDS if (fields := pick(names))]
+        ctx.update(basics=pick(BASIC_FIELDS), more=more,
+                   more_open=any(f.errors for _, fields in more for f in fields))  # fmt: skip
+        return ctx
+
+
+class MonitorCreateView(StaffViewMixin, AccountScopedMixin, MonitorFormMixin, CreateView):
+    permission_required = "monitors.add_monitor"
 
     def form_valid(self, form):
         form.instance.created_by = self.request.user
@@ -176,12 +187,9 @@ class MonitorCreateView(StaffViewMixin, AccountScopedMixin, CreateView):
         return reverse("monitors:detail", args=[self.object.pk])
 
 
-class MonitorUpdateView(StaffViewMixin, AccountScopedMixin, UpdateView):
+class MonitorUpdateView(StaffViewMixin, AccountScopedMixin, MonitorFormMixin, UpdateView):
     permission_required = "monitors.change_monitor"
-    template_name = "monitors/form.html"
-    form_class = MonitorForm
     model = Monitor
-    extra_context = {"sections": FORM_SECTIONS}
 
     def form_valid(self, form):
         if not form.instance.is_heartbeat and set(form.changed_data) - {
@@ -195,7 +203,7 @@ class MonitorUpdateView(StaffViewMixin, AccountScopedMixin, UpdateView):
             checker.resolve_all(form.instance)
         response = super().form_valid(form)
         record(self.request, "monitor.update", target=self.object.name, fields=form.changed_data)
-        messages.success(self.request, "Monitor saved.")
+        messages.success(self.request, f"{self.object.name} saved.")
         return response
 
     def get_success_url(self):
@@ -208,8 +216,8 @@ class MonitorDeleteView(StaffViewMixin, AccountScopedMixin, DeleteView):
     model = Monitor
     success_url = reverse_lazy("monitors:list")
     extra_context = {
-        "delete_note": "This removes the monitor, its check history and its alerts.",
-        "delete_label": "Delete monitor",
+        "delete_note": "This removes the application, its check history and its alerts.",
+        "delete_label": "Delete application",
     }
 
     def get_context_data(self, **kwargs):
@@ -260,86 +268,3 @@ class MonitorToggleView(StaffViewMixin, View):
             request, f"{monitor.name} {'resumed' if monitor.is_enabled else 'paused'}."
         )
         return redirect(safe_next(request, reverse("monitors:detail", args=[pk])))
-
-
-# --------------------------------------------------------------------------- status pages
-
-
-class StatusPageListView(StaffViewMixin, AccountScopedMixin, ListView):
-    permission_required = "monitors.view_monitor"
-    model = StatusPage
-    template_name = "monitors/status_pages.html"
-
-    def get_queryset(self):
-        return super().get_queryset().prefetch_related("monitors")
-
-
-class _StatusPageForm:
-    model = StatusPage
-    form_class = StatusPageForm
-    template_name = "monitors/status_page_form.html"
-    success_url = reverse_lazy("monitors:status_pages")
-
-
-class StatusPageCreateView(StaffViewMixin, AccountScopedMixin, _StatusPageForm, CreateView):
-    permission_required = "monitors.change_monitor"
-
-    def form_valid(self, form):
-        response = super().form_valid(form)
-        record(self.request, "status_page.create", target=self.object.title)
-        messages.success(self.request, f"{self.object.title} created.")
-        return response
-
-
-class StatusPageUpdateView(StaffViewMixin, AccountScopedMixin, _StatusPageForm, UpdateView):
-    permission_required = "monitors.change_monitor"
-
-    def form_valid(self, form):
-        response = super().form_valid(form)
-        record(self.request, "status_page.update", target=self.object.title,
-               fields=form.changed_data)  # fmt: skip
-        messages.success(self.request, f"{self.object.title} saved.")
-        return response
-
-
-class StatusPageDeleteView(StaffViewMixin, AccountScopedMixin, DeleteView):
-    permission_required = "monitors.change_monitor"
-    model = StatusPage
-    template_name = "confirm_delete.html"
-    success_url = reverse_lazy("monitors:status_pages")
-    extra_context = {"delete_label": "Delete status page"}
-
-    def get_context_data(self, **kwargs):
-        return super().get_context_data(
-            cancel_url=reverse("monitors:status_pages"),
-            delete_note="Its link stops working at once. The applications are unaffected.",
-            **kwargs,
-        )
-
-    def form_valid(self, form):
-        record(self.request, "status_page.delete", target=self.object.title)
-        return super().form_valid(form)
-
-
-def public_status_page(request, slug):
-    """The public page: no sign-in. A draft is visible only to the account's own members."""
-    from django.http import Http404
-    from django.shortcuts import render
-
-    from . import status_pages
-
-    page = StatusPage.objects.filter(slug=slug).first()
-    if page is None:
-        raise Http404
-    if not page.is_published:
-        member = (request.user.is_authenticated
-                  and getattr(request, "account", None) is not None
-                  and request.account.pk == page.account_id)  # fmt: skip
-        if not member:
-            raise Http404
-    ctx = status_pages.context(page)
-    ctx["AUTH_PAGE"] = True
-    response = render(request, "monitors/status_public.html", ctx)
-    response["Cache-Control"] = "public, max-age=60"
-    response["X-Robots-Tag"] = "noindex"
-    return response

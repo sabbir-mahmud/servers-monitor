@@ -113,7 +113,7 @@ def test_upgrade_buttons(client, admin_user, operator, superuser, fake_relay):
     agent = old_agent(fake_relay, "web-01")
     client.force_login(admin_user)
     page = client.get(reverse("fleet:server_detail", args=[agent.server.pk])).content.decode()
-    assert "Upgrade agent now" in page and "update available" in page
+    assert "Upgrade agent now" in page and "An update is available" in page
     client.force_login(superuser)
     assert "Upgrade all outdated" in client.get(reverse("system")).content.decode()
     client.force_login(operator)

@@ -18,6 +18,8 @@ names); upgrading gets the relay backlog fixes below.
   `/api/v1/` or `/metrics` stop working. `API_RATE_LIMIT` is ignored.
 - **Places** (arrival, departure and "hasn't arrived" alerts), from earlier 3.0 builds.
   **Upgrading deletes saved places and their alerts.** Device location and its history stay.
+- **Public status pages** (`/status/<name>/`), from earlier 3.0 builds. **Upgrading deletes
+  saved pages**, and their links stop working. Applications and their uptime history stay.
 
 ### Security
 
@@ -51,7 +53,25 @@ names); upgrading gets the relay backlog fixes below.
 - **One Settings page.** *My account* and *Account settings* are now `/settings/`: your
   profile, sign-in, this account and your other accounts. The old addresses redirect.
   Save buttons appear once you change something. The two-factor page matches.
-- **New sidebar.** Links sit under short section labels, always visible. It collapses to a rail
+- **Servers and Devices** are one table each. Search and filters appear once there are more
+  than five; the summary tiles are gone, and *Run on servers* is **Run once** on
+  Automations' Activity tab.
+  A server's page follows: its readings in one table, then history, services, disks,
+  processes, actions, logs and commands as tables.
+- **Automations** and its **Activity** tab are one table each. A row shows the last run, or
+  the one waiting for approval; the banners, filter bars and run history strips are gone.
+  An automation's page follows: how it's doing, runs, servers, how it runs and setup as
+  tables, with *Run on other servers* and *Delete* in its menu.
+  So do a run's page, the template list and the form, which keeps groups, approval and
+  batches under *More options*.
+- **Applications** match: one table, an application's page in the same style with 90-day
+  uptime, and short add and edit forms for servers, devices and applications. An
+  application's rarely used settings are under *More options*.
+- **Simpler sign-in.** One small card instead of the split screen, for signing in, two-factor,
+  password resets, sign-up and invitations.
+- **New sidebar.** Links sit in short groups divided by a line. A *Solo developer* account is
+  now called **Developers**: Servers, Devices, Applications and Automations, with the
+  terminal opened from Servers. It collapses to a rail
   of icons (remembered per browser), and on phones it's a drawer with a top bar and an alert
   bell. One menu at the foot holds your account, **switching accounts**, appearance, Install
   app and Log out. Superusers no longer see links
@@ -132,9 +152,6 @@ names); upgrading gets the relay backlog fixes below.
   alerts" switch, on by default.
 - **SOS** in the phone app: press and hold to send a critical alert with a map link to
   where the phone is, through the relay; "I'm OK" closes it.
-- **Public status pages**, served by the dashboard at `/status/<name>/`: current state, 90
-  days of daily uptime, incidents and maintenance for chosen applications. No sign-in for
-  visitors, nothing to publish, no URLs or error text shown.
 - **Weekly report** to channels that ask for it (on by default for new ones), Sundays at
   18:00: screen time, top apps and sites per person, quiet devices,
   application uptime and server alerts.

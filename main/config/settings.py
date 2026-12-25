@@ -309,7 +309,7 @@ MONITOR_OFFLINE_AFTER_INTERVALS = config("MONITOR_OFFLINE_AFTER_INTERVALS", defa
 MONITOR_GRACE_SECONDS = config("MONITOR_GRACE_SECONDS", default=10, cast=int)
 MONITOR_METRIC_RETENTION_DAYS = config("MONITOR_METRIC_RETENTION_DAYS", default=14, cast=int)
 # Hourly server rollups and daily monitor uptime outlive raw samples: long charts, forecasts
-# and status-page history (~24 rows per server per day).
+# and 90-day uptime (~24 rows per server per day).
 ROLLUP_RETENTION_DAYS = config("ROLLUP_RETENTION_DAYS", default=400, cast=int)
 # Children's / staff devices: how long location history is kept.
 DEVICE_LOCATION_DAYS = config("DEVICE_LOCATION_DAYS", default=30, cast=int)

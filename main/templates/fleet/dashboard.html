@@ -1,114 +1,75 @@
 {% extends "base.html" %}
 {% load monitor %}
-{% block title %}{% if kind == "server" %}Servers{% elif kind == "device" %}Devices{% else %}{{ MACHINES|capfirst }}{% endif %}{% endblock %}
+{% block title %}{% if kind == "server" %}Servers{% else %}Devices{% endif %}{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1 class="page-title">{% if kind == "server" %}Servers{% elif kind == "device" %}Devices{% else %}{{ MACHINES|capfirst }}{% endif %}</h1>
-    <p class="page-sub">{% if kind == "server" %}Live health across your servers.{% elif kind == "device" %}Your own computers and phones.{% elif with_devices %}Your servers, computers and phones in one place.{% else %}Live health across your fleet.{% endif %} <span class="live-badge ms-1"><span class="dot"></span>Live</span></p>
+    <h1 class="page-title">{% if kind == "server" %}Servers{% else %}Devices{% endif %}</h1>
+    <p class="page-sub">{% if kind == "server" %}Health of your Linux servers, live.{% else %}Your own computers and phones.{% endif %}</p>
   </div>
   <div class="page-actions">
-    {% if perms.operations.add_job and overview.servers and kind != "device" %}<a class="btn btn-outline-secondary" href="{% url 'operations:job_create' %}">{% icon "play" %} Run on servers</a>{% endif %}
-    {% if kind == "device" %}{% if perms.devices.add_device %}<a class="btn btn-primary" href="{% url 'devices:create' %}">{% icon "plus" %} Add device</a>{% endif %}
-    {% elif kind == "server" %}{% if perms.fleet.add_server %}<a class="btn btn-primary" href="{% url 'fleet:server_create' %}">{% icon "plus" %} Add server</a>{% endif %}
-    {% elif with_devices and perms.devices.add_device %}
-    <div class="dropdown">
-      <button class="btn btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">{% icon "plus" %} Add device</button>
-      <div class="dropdown-menu dropdown-menu-end add-menu add-menu-wide">
-        {% if perms.fleet.add_server %}<a class="dropdown-item" href="{% url 'fleet:server_create' %}">{% icon "server" 18 %}<span><span class="d-block fw-semibold">Linux server</span><small>Health, services, logs and commands</small></span></a>{% endif %}
-        <a class="dropdown-item" href="{% url 'devices:create' %}">{% icon "laptop" 18 %}<span><span class="d-block fw-semibold">Computer or phone</span><small>Online, battery, storage, phone location</small></span></a>
-      </div>
-    </div>
-    {% elif perms.fleet.add_server %}<a class="btn btn-primary" href="{% url 'fleet:server_create' %}">{% icon "plus" %} Add server</a>{% endif %}
+    {% if kind == "server" %}
+    {% if ACCOUNT.kind == "solo" and perms.operations.run_shell %}<a class="btn btn-outline-secondary" href="{% url 'operations:ssh' %}">Terminal</a>{% endif %}
+    {% if perms.fleet.add_server %}<a class="btn btn-primary" href="{% url 'fleet:server_create' %}">{% icon "plus" %} Add server</a>{% endif %}
+    {% elif perms.devices.add_device %}<a class="btn btn-primary" href="{% url 'devices:create' %}">{% icon "plus" %} Add device</a>{% endif %}
   </div>
 </div>
 
-{% partialdef stats inline %}
-<section class="statbar" id="fleet-stats" aria-label="Summary" {% if request.htmx %}hx-swap-oob="true"{% endif %}>
-  <div class="statbar-item">
-    <span class="statbar-label">Online</span>
-    <span class="statbar-value {% if overview.total and overview.online == overview.total %}text-good{% endif %}">{{ overview.online }}<span class="statbar-of"> / {{ overview.total }}</span></span>
-    <span class="statbar-sub text-truncate">{% if with_devices %}{{ mix.servers }} server{{ mix.servers|pluralize }} · {{ mix.computers }} computer{{ mix.computers|pluralize }} · {{ mix.phones }} phone{{ mix.phones|pluralize }}{% else %}servers reporting{% endif %}</span>
-  </div>
-  <div class="statbar-item">
-    <span class="statbar-label">Need a look</span>
-    <span class="statbar-value {% if overview.attention %}text-critical{% elif overview.total %}text-good{% endif %}">{% if overview.attention %}{{ overview.attention }}{% elif overview.total %}None{% else %}—{% endif %}</span>
-    <span class="statbar-sub text-truncate">{% if overview.attention %}{% if overview.offline %}{{ overview.offline }} offline{% endif %}{% if overview.late %}{% if overview.offline %} · {% endif %}{{ overview.late }} late{% endif %}{% if overview.low_battery %}{% if overview.offline or overview.late %} · {% endif %}{{ overview.low_battery }} low battery{% endif %}{% else %}All good{% endif %}</span>
-  </div>
-  <a class="statbar-item statbar-link" href="{% url 'alerts:list' %}">
-    <span class="statbar-label">Open alerts</span>
-    <span class="statbar-value {% if open_alerts %}text-critical{% endif %}">{{ open_alerts }}</span>
-    <span class="statbar-sub">{% if open_alerts %}View alerts →{% else %}Nothing open{% endif %}</span>
-  </a>
-  <div class="statbar-item">
-    <span class="statbar-label">Last report</span>
-    <span class="statbar-value">{% if overview.last_seen %}{{ overview.last_seen|ago }}{% else %}—{% endif %}</span>
-    <span class="statbar-sub">{% if overview.last_seen %}{{ overview.last_seen|date:"D j M, H:i" }}{% else %}Nothing reported yet{% endif %}</span>
-  </div>
-</section>
-{% endpartialdef %}
-
-{% if rows or filtering %}
-<form class="fleet-toolbar" method="get" role="search" hx-get="{% url 'fleet:dashboard' %}" hx-target="#fleet" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change, keyup changed delay:300ms from:input[name=q]">
-  {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+{% if show_filters %}
+<form class="list-filters" method="get" role="search" hx-get="{% url 'fleet:dashboard' %}" hx-target="#fleet" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change, keyup changed delay:300ms from:input[name=q]">
+  <input type="hidden" name="kind" value="{{ kind }}">
   <div class="plist-search">
     <span class="plist-search-icon" aria-hidden="true">{% icon "search" 15 %}</span>
-    <input class="form-control form-control-sm" type="search" name="q" placeholder="Search {% if kind == "server" %}servers{% elif kind == "device" %}devices{% else %}{{ MACHINES }}{% endif %}" value="{{ filters.q|default:'' }}" aria-label="Search {{ MACHINES }}">
+    <input class="form-control" type="search" name="q" placeholder="Search" value="{{ filters.q|default:'' }}" aria-label="Search {% if kind == "server" %}servers{% else %}devices{% endif %}">
   </div>
-  <div class="fleet-filters">
-    {% if kind != "device" %}
-    <select class="form-select form-select-sm" name="environment" aria-label="Environment">
-      <option value="">All environments</option>
-      {% for value, label in environments %}<option value="{{ value }}" {% if filters.environment == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
-    {% if groups %}
-    <select class="form-select form-select-sm" name="group" aria-label="Group">
-      <option value="">All groups</option>
-      {% for g in groups %}<option value="{{ g.name }}" {% if filters.group == g.name %}selected{% endif %}>{{ g.name }}</option>{% endfor %}
-    </select>
-    {% endif %}
-    {% endif %}
-    <select class="form-select form-select-sm" name="health" aria-label="Status">
-      <option value="">Any status</option>
-      {% for value, label in healths %}<option value="{{ value }}" {% if filters.health == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
-  </div>
+  {% if kind == "server" %}
+  <select class="form-select" name="environment" aria-label="Environment">
+    <option value="">All environments</option>
+    {% for value, label in environments %}<option value="{{ value }}"{% if filters.environment == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  {% if groups %}
+  <select class="form-select" name="group" aria-label="Group">
+    <option value="">All groups</option>
+    {% for g in groups %}<option value="{{ g.name }}"{% if filters.group == g.name %} selected{% endif %}>{{ g.name }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  {% endif %}
+  <select class="form-select" name="health" aria-label="Status">
+    <option value="">Any status</option>
+    {% for value, label in healths %}<option value="{{ value }}"{% if filters.health == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
 </form>
 {% endif %}
 
 {% partialdef fleet inline %}
-<div id="fleet" hx-get="{{ request.get_full_path }}" hx-trigger="every 10s" hx-swap="outerHTML">
-{% if request.htmx %}{% partial stats %}{% endif %}
-
-{% if not rows %}
-<section class="card fleet-card">
-  {% if filtering %}<div class="table-empty">Nothing matches. <a href="{% url 'fleet:dashboard' %}?kind={{ kind }}">Clear filters</a></div>
+<div id="fleet" class="card ftable-card" hx-get="{{ request.get_full_path }}" hx-trigger="every 10s" hx-swap="outerHTML">
+<table class="table table-hover align-middle ftable sv-table">
+  <thead><tr><th scope="col">Name</th><th scope="col">Status</th>{% if kind == "server" %}<th scope="col">CPU</th><th scope="col">Memory</th><th scope="col">Disk</th>{% else %}<th scope="col">Battery</th><th scope="col">Storage</th>{% endif %}<th scope="col">Last seen</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+  <tbody>
+  {% for r in rows %}{% if r.kind == "server" %}
+    <tr>
+      <td class="ft-name"><a class="ft-link" href="{% url 'fleet:server_detail' r.pk %}">{{ r.name }}</a><span class="ft-sub">{{ r.get_environment_display }}{% for g in r.groups.all %}, {{ g.name }}{% endfor %}</span></td>
+      <td class="ft-status"><span class="child-status status-{{ r.status|health_tone }}"><span class="status-dot" aria-hidden="true"></span>{{ r.status_label }}</span></td>
+      <td class="sv-metric" data-label="CPU">{% meter r.cpu_percent "CPU" %}</td>
+      <td class="sv-metric" data-label="Memory">{% meter r.memory_percent "Memory" %}</td>
+      <td class="sv-metric" data-label="Disk">{% meter r.disk_percent "Disk" %}{% with f=r.disk_full_at|fills_in %}{% if f %}<span class="ft-sub text-warning-ink" title="Forecast from the last week's growth">{{ f|capfirst }}</span>{% endif %}{% endwith %}</td>
+      <td class="ft-seen">{{ r.last_seen_at|ago }}</td>
+      <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td>
+    </tr>
   {% else %}
-  <div class="fleet-empty">
-    <span class="fleet-empty-mark" aria-hidden="true">{% icon "server" 22 %}</span>
-    <div class="empty-title">{% if kind == "device" %}No computers or phones yet{% elif kind == "server" %}No servers yet{% elif with_devices %}Nothing connected yet{% else %}No servers connected yet{% endif %}</div>
-    <p>{% if kind == "device" %}Connect your laptop with one link, or install the NexGuard app on your phone, to see it's online, its battery and storage.{% elif kind == "server" %}Install the agent on a Linux server to watch its health, services and logs, and run commands.{% elif with_devices %}Add a Linux server to watch its health and run commands, or your own laptop or phone to see it's online, its battery and storage.{% else %}Install the agent on a server to see its health here.{% endif %}</p>
-    <div class="d-flex flex-wrap justify-content-center gap-2">
-      {% if perms.fleet.add_server and kind != "device" %}<a class="btn btn-primary" href="{% url 'fleet:server_create' %}">{% icon "server" %} Add a server</a>{% endif %}
-      {% if with_devices and perms.devices.add_device and kind != "server" %}<a class="btn {% if kind == 'device' %}btn-primary{% else %}btn-outline-secondary{% endif %}" href="{% url 'devices:create' %}">{% icon "laptop" %} Add a computer or phone</a>{% endif %}
-    </div>
-  </div>
-  {% endif %}
-</section>
-{% endif %}
-
-{% if rows %}
-<section class="card fleet-card" aria-labelledby="machines-title">
-  <div class="dlist-head">
-    <h2 class="card-title-lg mb-0" id="machines-title">{% if kind == "server" %}Servers{% elif kind == "device" %}Computers &amp; phones{% else %}All devices{% endif %} <span class="count-pill">{{ rows|length }}</span></h2>
-    {% include "fleet/_legend.html" %}
-  </div>
-  <div class="srow srow-head {% if kind != 'server' %}srow-device{% endif %}" aria-hidden="true">
-    <span>{% if kind == "server" %}Server{% else %}Device{% endif %}</span><span>Status</span><span>CPU</span><span>Memory</span><span>{% if kind == "device" %}Storage{% else %}Disk{% endif %}</span>{% if kind != "server" %}<span>Battery</span>{% endif %}<span class="num">Last seen</span><span></span>
-  </div>
-  <ul class="plist-rows" role="list">{% for r in rows %}{% if r.kind == "server" %}{% if kind %}{% include "fleet/_server_row.html" %}{% else %}{% include "fleet/_server_row.html" with mixed=True %}{% endif %}{% else %}{% include "fleet/_device_row.html" %}{% endif %}{% endfor %}</ul>
-</section>
-{% endif %}
+    <tr>
+      <td class="ft-name"><a class="ft-link" href="{% if r.is_paired %}{% url 'devices:detail' r.pk %}{% else %}{% url 'devices:pair' r.pk %}{% endif %}">{{ r.name }}</a><span class="ft-sub">{{ r.summary|default:r.get_platform_display }}</span></td>
+      <td class="ft-status"><span class="child-status status-{{ r.status|health_tone }}"><span class="status-dot" aria-hidden="true"></span>{{ r.status_label }}</span></td>
+      <td class="sv-metric" data-label="Battery">{% if r.battery_percent is not None %}{% if r.battery_low %}<span class="text-critical">{{ r.battery_percent }}%, low</span>{% else %}{{ r.battery_percent }}%{% if r.charging %}, charging{% endif %}{% endif %}{% endif %}</td>
+      <td class="sv-metric" data-label="Storage">{% if r.storage_used_percent is not None %}{% meter r.storage_used_percent "Storage used" %}{% endif %}</td>
+      <td class="ft-seen">{% if r.is_paired %}{{ r.last_seen_at|ago }}{% endif %}</td>
+      <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td>
+    </tr>
+  {% endif %}{% empty %}
+    <tr class="ft-none"><td colspan="7">{% if filtering %}Nothing matches. <a href="{% url 'fleet:dashboard' %}?kind={{ kind }}">Clear filters</a>{% elif kind == "server" %}No servers yet. Add one to see its health, services and logs, and to run commands.{% else %}No computers or phones yet. Add one to see if it's online, its battery and its storage.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
 </div>
 {% endpartialdef %}
 {% endblock %}

@@ -2,36 +2,25 @@
 {% load monitor %}
 {% block title %}{{ server }}{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'fleet:dashboard' %}?kind=server">{% icon "arrow-left" 15 %} {{ MACHINES|capfirst }}</a>
+<a class="back-link" href="{% url 'fleet:dashboard' %}?kind=server">{% icon "arrow-left" 15 %} Servers</a>
 
-{# ---------- Identity: who it is, is it OK, how fresh is that ---------- #}
-<header class="card hero hero-compact mb-3">
-  <div class="hero-main">
-    <div id="hero-mark" class="hero-mark tone-{{ server.health|health_tone }}">{% icon "server" 24 %}</div>
-    <div class="hero-id">
-      <div class="hero-title-row">
-        <h1 class="page-title">{{ server.name }}</h1>
-        <span id="hero-health">{% health_badge server.health %}</span>
-        <span class="chip chip-env">{{ server.get_environment_display }}</span>
-        {% if server.reboot_required %}<a class="chip chip-warning" href="#operate" title="Packages were updated that need a restart">{% icon "refresh" 12 %} Reboot needed</a>{% endif %}
-        {% for g in server.groups.all %}<a class="chip" href="{% url 'fleet:dashboard' %}?kind=server&group={{ g.name }}">{{ g.name }}</a>{% endfor %}
-      </div>
-      <div class="hero-sub">
-        {% if server.hostname %}
-          <span class="hero-copy"><span class="mono" id="hero-host">{{ server.hostname }}</span><button type="button" class="icon-btn icon-btn-sm" data-copy="#hero-host" title="Copy hostname" aria-label="Copy hostname">{% icon "copy" 14 %}</button></span>
-          {% if server.remote_addr %}<span class="sep"></span><span class="mono">{{ server.remote_addr }}</span>{% endif %}
-          {% if server.uptime_seconds %}<span class="sep"></span><span>Up {{ server.uptime_seconds|duration }}</span>{% endif %}
-          <span class="sep"></span>{% include "fleet/_hero_seen.html" %}
-        {% else %}<span class="muted">Waiting for the agent's first report</span>{% endif %}
-      </div>
-      {% if server.description %}<p class="hero-desc">{{ server.description }}</p>{% endif %}
+<header class="profile-head">
+  <span class="avatar avatar-lg avatar-shared" aria-hidden="true">{% icon "server" 24 %}</span>
+  <div class="min-w-0 flex-grow-1">
+    <h1 class="page-title">{{ server.name }}</h1>
+    <div class="profile-sub">
+      <span>{{ server.get_environment_display }}</span>
+      {% for g in server.groups.all %}<a href="{% url 'fleet:dashboard' %}?kind=server&group={{ g.name }}">{{ g.name }}</a>{% endfor %}
+      {% if server.reboot_required %}<span class="text-warning-ink" title="Packages were updated that need a restart">Reboot needed</span>{% endif %}
     </div>
-    <div class="hero-actions">
-      {% include "alerts/_mute_menu.html" with target=server target_field="server" %}
+    {% if server.description %}<p class="ft-sub mb-0 mt-1">{{ server.description }}</p>{% endif %}
+  </div>
+  <div class="page-actions">
+    {% include "alerts/_mute_menu.html" with target=server target_field="server" %}
     {% if can_admin %}
       {% if can_shell %}{% if ssh_logins %}
       <div class="dropdown">
-        <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">{% icon "terminal" %} SSH</button>
+        <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Terminal</button>
         <div class="dropdown-menu dropdown-menu-end add-menu add-menu-wide">
           <h6 class="dropdown-header">Your saved logins</h6>
           {% for l in ssh_logins %}<a class="dropdown-item" href="{% url 'operations:ssh' %}?server={{ server.pk }}&login={{ l.pk }}">{% if l.auth == "key" %}{% icon "key" 16 %}{% else %}{% icon "lock" 16 %}{% endif %}<span><span class="d-block fw-semibold">{{ l.name }}</span>{% if l.name != l.target %}<small class="mono">{{ l.target }}</small>{% endif %}</span></a>{% endfor %}
@@ -39,12 +28,12 @@
           <a class="dropdown-item" href="{% url 'operations:ssh' %}?server={{ server.pk }}">{% icon "plus" 16 %}<span><span class="d-block">New connection</span><small>Type a password or key</small></span></a>
         </div>
       </div>
-      {% else %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'operations:ssh' %}?server={{ server.pk }}">{% icon "terminal" %} SSH</a>{% endif %}{% endif %}
-      <a class="btn btn-outline-secondary btn-sm" href="{% url 'fleet:server_update' server.pk %}">{% icon "edit" %} Edit</a>
+      {% else %}<a class="btn btn-outline-secondary" href="{% url 'operations:ssh' %}?server={{ server.pk }}">Terminal</a>{% endif %}{% endif %}
+      <a class="btn btn-outline-secondary" href="{% url 'fleet:server_update' server.pk %}">Edit</a>
       <div class="dropdown">
-        <button class="btn btn-outline-secondary btn-sm btn-icon" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions">{% icon "more" %}</button>
+        <button class="btn btn-outline-secondary btn-icon" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions">{% icon "more" %}</button>
         <div class="dropdown-menu dropdown-menu-end">
-          <a class="dropdown-item" href="{% url 'fleet:server_enroll' server.pk %}">{% icon "terminal" 16 %}<span><span class="d-block">Install / upgrade agent</span><small>Verified command for this {{ MACHINE }}</small></span></a>
+          <a class="dropdown-item" href="{% url 'fleet:server_enroll' server.pk %}">{% icon "terminal" 16 %}<span><span class="d-block">Install / upgrade agent</span><small>Verified command for this server</small></span></a>
           {% if server.agent_outdated and server.can_remote_upgrade %}
           <form method="post" action="{% url 'fleet:server_upgrade' server.pk %}" data-confirm="Upgrade {{ server.name }}'s agent from v{{ server.agent_version }}? It restarts once.">{% csrf_token %}
             <button class="dropdown-item">{% icon "download" 16 %}<span><span class="d-block">Upgrade agent now</span><small>From v{{ server.agent_version }}, verified, no SSH</small></span></button>
@@ -55,112 +44,71 @@
           </form>
           {% if perms.fleet.delete_server %}
           <div class="dropdown-divider"></div>
-          <a class="dropdown-item text-danger-soft" href="{% url 'fleet:server_delete' server.pk %}">{% icon "trash" 16 %}<span><span class="d-block">Delete {{ MACHINE }}</span><small>Remove it and its history</small></span></a>
+          <a class="dropdown-item text-danger-soft" href="{% url 'fleet:server_delete' server.pk %}">{% icon "trash" 16 %}<span><span class="d-block">Delete server</span><small>Remove it and its history</small></span></a>
           {% endif %}
         </div>
       </div>
     {% endif %}
-    </div>
   </div>
 </header>
 
 {% include "alerts/_maintenance_banner.html" with window=maintenance_window %}
 {% if not server.signing_salt %}
 <div class="alert alert-warning mb-3" role="alert">{% icon "shield" %}
-  <div class="flex-grow-1"><strong>Commands to this {{ MACHINE }} aren't signed.</strong> It was enrolled before message signing, so anyone with your Redis admin password could send it allowlisted commands. Rotate its credentials, then run <code>sudo smctl connect</code> on the server with the new connection string.</div>
-  {% if can_admin %}<form method="post" action="{% url 'fleet:server_rotate_token' server.pk %}" class="align-self-center" data-confirm="Rotate credentials for {{ server.name }}? It disconnects until you run smctl connect on the server.">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary text-nowrap">{% icon "key" %} Rotate now</button></form>{% endif %}
+  <div class="flex-grow-1"><strong>Commands to this server aren't signed.</strong> It was enrolled before message signing, so anyone with your Redis admin password could send it allowlisted commands. Rotate its credentials, then run <code>sudo smctl connect</code> on the server with the new connection string.</div>
+  {% if can_admin %}<form method="post" action="{% url 'fleet:server_rotate_token' server.pk %}" class="align-self-center" data-confirm="Rotate credentials for {{ server.name }}? It disconnects until you run smctl connect on the server.">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary text-nowrap">Rotate now</button></form>{% endif %}
 </div>
 {% endif %}
 
-{# ---------- Jump links: one column, every section on the page ---------- #}
 <nav class="tabs jump-nav" aria-label="On this page" data-jump-nav>
-  <a href="#overview">Overview</a>
+  <a href="#overview">Now</a>
   <a href="#charts">History</a>
   <a href="#services">Services</a>
   <a href="#disks">Disks</a>
   <a href="#processes">Processes</a>
-  <a href="#containers">Containers</a>
-  {% if server.monitors.exists %}<a href="#apps">Applications</a>{% endif %}
-  {% if can_operate %}<a href="#operate">Actions &amp; logs</a>{% endif %}
-  <a href="#activity">Activity{% if recent_commands %} <span class="tab-count">{{ recent_commands|length }}</span>{% endif %}</a>
+  {% if server.inventory.containers %}<a href="#containers">Containers</a>{% endif %}
+  {% if server.monitors.all %}<a href="#apps">Applications</a>{% endif %}
+  {% if can_operate %}<a href="#operate">Actions</a>
+  <a href="#logs">Logs</a>{% endif %}
+  <a href="#activity">Activity</a>
   <a href="#about">About</a>
 </nav>
 
 <div class="stack">
 
-{# ---------- Now ---------- #}
-<section id="overview" class="anchor">
+{# Right now: one row per reading, refreshed every 10 s together with the tables below. #}
+<section id="overview" class="anchor card ftable-card" aria-label="Right now">
 {% partialdef live inline %}
 <div id="live" hx-get="{% url 'fleet:server_detail' server.pk %}?part=live" hx-trigger="every 10s [!document.hidden]" hx-swap="outerHTML">
-  {% if request.htmx %}
-    <span id="hero-health" hx-swap-oob="true">{% health_badge server.health %}</span>
-    <div id="hero-mark" hx-swap-oob="true" class="hero-mark tone-{{ server.health|health_tone }}">{% icon "server" 24 %}</div>
-    {% include "fleet/_hero_seen.html" with oob=True %}
-    {% with oob=True %}{% partial services %}{% partial disks %}{% partial workloads %}{% endwith %}
-  {% endif %}
-
-  {% if open_alerts %}
-  <div class="alert alert-danger mb-3" role="alert">{% icon "alert" %}
-    <div class="flex-grow-1"><strong>{{ open_alerts|length }} open alert{{ open_alerts|length|pluralize }}</strong>
-      <ul class="alert-list">{% for a in open_alerts %}<li>{{ a.message }} <span class="muted">· since {{ a.opened_at|timesince }}</span></li>{% endfor %}</ul></div>
-    <a class="btn btn-sm btn-outline-danger align-self-center" href="{% url 'alerts:list' %}">View alerts</a>
-  </div>
-  {% endif %}
-
-  <div class="metric-grid">
-    {% with tone=server.cpu_percent|pct_tone %}
-    <div class="metric metric-{{ tone }}" role="group" aria-label="CPU">
-      <div class="metric-head"><span class="metric-label">{% icon "cpu" 15 %} CPU</span><span class="metric-ctx">{% if server.cpu_count %}{{ server.cpu_count }} cores{% endif %}</span></div>
-      <div class="metric-value">{% if server.cpu_percent is not None %}{{ server.cpu_percent|floatformat:0 }}<small>%</small>{% else %}—{% endif %}</div>
-      {% trendline trend.cpu trend.start trend.end %}
-      <div class="metric-foot">Load {{ server.load_1|floatformat:2|default:"—" }} <span class="muted">· 1 min</span></div>
-    </div>
-    {% endwith %}
-    {% with tone=server.memory_percent|pct_tone %}
-    <div class="metric metric-{{ tone }}" role="group" aria-label="Memory">
-      <div class="metric-head"><span class="metric-label">{% icon "memory" 15 %} Memory</span><span class="metric-ctx">{% if server.memory_total %}of {{ server.memory_total|filesizeformat }}{% endif %}</span></div>
-      <div class="metric-value">{% if server.memory_percent is not None %}{{ server.memory_percent|floatformat:0 }}<small>%</small>{% else %}—{% endif %}</div>
-      {% trendline trend.memory trend.start trend.end %}
-      <div class="metric-foot muted">Last hour</div>
-    </div>
-    {% endwith %}
-    {% with tone=server.disk_percent|pct_tone forecast=server.disk_full_at|fills_in %}
-    <div class="metric metric-{% if forecast %}critical{% else %}{{ tone }}{% endif %}" role="group" aria-label="Fullest disk">
-      <div class="metric-head"><span class="metric-label">{% icon "disk" 15 %} Fullest disk</span><span class="metric-ctx">{{ server.disks|length }} mount{{ server.disks|length|pluralize }}</span></div>
-      <div class="metric-value">{% if server.disk_percent is not None %}{{ server.disk_percent|floatformat:0 }}<small>%</small>{% else %}—{% endif %}</div>
-      {% trendline trend.disk trend.start trend.end %}
-      <div class="metric-foot">{% if forecast %}<span class="text-critical fw-semibold" title="Forecast from the last week's growth">{{ forecast }}</span>{% else %}<span class="muted">No fill-up forecast</span>{% endif %}</div>
-    </div>
-    {% endwith %}
-    <div class="metric" role="group" aria-label="Network">
-      <div class="metric-head"><span class="metric-label">{% icon "network" 15 %} Network</span><span class="metric-ctx">now</span></div>
-      <div class="metric-net">
-        <div><span class="metric-dir" aria-label="In">↓</span><span class="metric-value metric-value-sm">{{ server.net_rx_bps|bps }}</span></div>
-        <div><span class="metric-dir" aria-label="Out">↑</span><span class="metric-value metric-value-sm">{{ server.net_tx_bps|bps }}</span></div>
-      </div>
-      <div class="metric-foot muted">In · out</div>
-    </div>
-  </div>
+  {% if request.htmx %}{% with oob=True %}{% partial services %}{% partial disks %}{% partial workloads %}{% endwith %}{% endif %}
+  <table class="table align-middle ftable ft-pairs">
+    <tbody>
+      <tr><th scope="row">Status</th><td>{% state "health" server.health %}</td><td>{% if server.last_seen_at %}Reported {{ server.last_seen_at|ago }}{% else %}Waiting for the agent's first report{% endif %}</td></tr>
+      {% for a in open_alerts %}<tr><th scope="row">{% if forloop.first %}Alert{{ open_alerts|length|pluralize }}{% endif %}</th><td colspan="2" class="sd-alert"><span class="text-critical">{{ a.message }}</span><span class="ft-sub">Open for {{ a.opened_at|timesince }}. <a href="{% url 'alerts:list' %}">See alerts</a></span></td></tr>{% endfor %}
+      {% if server.cpu_percent is not None %}<tr><th scope="row">CPU</th><td{% if server.cpu_percent >= 90 %} class="text-critical"{% endif %}>{{ server.cpu_percent|floatformat:0 }}%</td><td>{% if server.load_1 is not None %}Load {{ server.load_1|floatformat:2 }}{% if server.cpu_count %} on {% endif %}{% endif %}{% if server.cpu_count %}{{ server.cpu_count }} core{{ server.cpu_count|pluralize }}{% endif %}</td></tr>{% endif %}
+      {% if server.memory_percent is not None %}<tr><th scope="row">Memory</th><td{% if server.memory_percent >= 90 %} class="text-critical"{% endif %}>{{ server.memory_percent|floatformat:0 }}%</td><td>{% if server.memory_total %}{% if server.memory_used is not None %}{{ server.memory_used|filesizeformat }} of {% endif %}{{ server.memory_total|filesizeformat }}{% endif %}</td></tr>{% endif %}
+      {% if server.disk_percent is not None %}<tr><th scope="row">Fullest disk</th>{% with forecast=server.disk_full_at|fills_in %}<td{% if forecast or server.disk_percent >= 90 %} class="text-critical"{% endif %}>{{ server.disk_percent|floatformat:0 }}%</td><td>{% if server.fullest_disk_free is not None %}{{ server.fullest_disk_free|filesizeformat }} free{% endif %}{% if forecast %}, {{ forecast }}{% endif %}</td>{% endwith %}</tr>{% endif %}
+      {% if server.net_rx_bps is not None %}<tr><th scope="row">Network</th><td>{{ server.net_rx_bps|bps }} in</td><td>{{ server.net_tx_bps|bps }} out</td></tr>{% endif %}
+      {% if server.uptime_seconds %}<tr><th scope="row">Uptime</th><td>{{ server.uptime_seconds|duration }}</td><td></td></tr>{% endif %}
+    </tbody>
+  </table>
 </div>
 {% endpartialdef %}
 </section>
 
-{# ---------- History: full width, one chart per row ---------- #}
 {% partialdef charts inline %}
-<section id="charts" class="anchor card" hx-get="{% url 'fleet:server_detail' server.pk %}?part=charts&range={{ range_key }}" hx-trigger="every 30s [!document.hidden]" hx-swap="outerHTML">
-  <div class="card-header">{% icon "chart" 17 %} History
-    <div class="card-actions">
-      {% if charts.data_from %}<span class="muted small d-none d-md-inline" title="Nothing was recorded before this, so the chart starts empty">Recording since {{ charts.data_from|date:"M j, H:i" }}</span>{% endif %}
-      <div class="segmented" role="group" aria-label="Time range">
-        {% for r in ranges %}
-          <button type="button" class="{% if r == range_key %}active{% endif %}" aria-pressed="{% if r == range_key %}true{% else %}false{% endif %}"
-            hx-get="{% url 'fleet:server_detail' server.pk %}?part=charts&range={{ r }}" hx-target="#charts" hx-swap="outerHTML">{{ r }}</button>
-        {% endfor %}
-      </div>
+<section id="charts" class="anchor card ftable-card" aria-labelledby="charts-title" hx-get="{% url 'fleet:server_detail' server.pk %}?part=charts&range={{ range_key }}" hx-trigger="every 30s [!document.hidden]" hx-swap="outerHTML">
+  <div class="ploc-head set-head sd-head">
+    <div><h2 class="section-title" id="charts-title">History</h2>
+      {% if charts.data_from %}<p class="ft-sub mb-0">Recording since {{ charts.data_from|date:"j M, H:i" }}</p>{% endif %}</div>
+    <div class="segmented" role="group" aria-label="Time range">
+      {% for r in ranges %}
+        <button type="button" class="{% if r == range_key %}active{% endif %}" aria-pressed="{% if r == range_key %}true{% else %}false{% endif %}"
+          hx-get="{% url 'fleet:server_detail' server.pk %}?part=charts&range={{ r }}" hx-target="#charts" hx-swap="outerHTML">{{ r }}</button>
+      {% endfor %}
     </div>
   </div>
-  {% if charts.data_from %}<div class="chart-note d-md-none">Recording since {{ charts.data_from|date:"M j, H:i" }}</div>{% endif %}
-  <div class="card-body pt-4"><div class="row g-4 gx-lg-5">
+  <div class="card-body"><div class="row g-4 gx-lg-5">
     <div class="col-12 col-lg-4">{% sparkline charts.cpu charts.start charts.end "CPU" %}</div>
     <div class="col-12 col-lg-4">{% sparkline charts.memory charts.start charts.end "Memory" %}</div>
     <div class="col-12 col-lg-4">{% sparkline charts.disk charts.start charts.end "Fullest disk" %}</div>
@@ -168,112 +116,105 @@
 </section>
 {% endpartialdef %}
 
-{# ---------- Services ---------- #}
 {% partialdef services inline %}
-<section id="services" class="anchor card" {% if oob %}hx-swap-oob="true"{% endif %}>
-  <div class="card-header">{% icon "box" 17 %} Services
-    {% if server.services %}<div class="card-actions">
-      <span class="status status-good"><span class="status-dot"></span>{{ server.services|count_state:"up" }} up</span>
-      {% with down=server.services|count_state:"down" %}{% if down %}<span class="status status-critical"><span class="status-dot"></span>{{ down }} down</span>{% endif %}{% endwith %}
-    </div>{% endif %}</div>
-  {% if server.services %}
-  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-    <thead><tr><th>Name</th><th>State</th><th>Version</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+<section id="services" class="anchor card ftable-card" aria-labelledby="services-title" {% if oob %}hx-swap-oob="true"{% endif %}>
+  <div class="ploc-head"><h2 class="section-title" id="services-title">Services</h2></div>
+  <table class="table table-hover align-middle ftable">
+    <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Version</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>
     {% for svc in server.services %}
-      <tr {% if svc.state == "down" %}class="row-critical"{% endif %}>
-        <td class="text-nowrap"><div class="fw-semibold">{{ svc.name }}</div><div class="row-sub">{{ svc.kind }}{% if svc.unit and svc.unit != svc.name %} · <span class="mono">{{ svc.unit }}</span>{% endif %}</div></td>
-        <td class="text-nowrap">{% service_badge svc.state %}{% if svc.status %}<div class="row-sub">{{ svc.status }}</div>{% endif %}</td>
-        <td><div class="mono small text-body-secondary text-wrap-any">{{ svc.version|default:"—" }}</div></td>
-        <td class="text-end">{% if can_operate and svc.restartable %}
+      <tr>
+        <td class="ft-name"><span class="fw-semibold">{{ svc.name }}</span><span class="ft-sub">{{ svc.kind }}{% if svc.unit and svc.unit != svc.name %}, {{ svc.unit }}{% endif %}</span></td>
+        <td class="ft-status">{% state "service" svc.state %}{% if svc.status %}<span class="ft-sub">{{ svc.status }}</span>{% endif %}</td>
+        <td class="sd-text">{{ svc.version|default:"" }}</td>
+        <td class="sd-act">{% if can_operate and svc.restartable %}
           <form hx-post="{% url 'operations:job_create' %}" hx-target="#action-output" hx-confirm="Restart {{ svc.name }} on {{ server.name }}?">
             <input type="hidden" name="servers" value="{{ server.pk }}"><input type="hidden" name="action" value="restart_service"><input type="hidden" name="name" value="{{ svc.name }}">
-            <button class="btn btn-sm btn-outline-secondary text-nowrap">{% icon "refresh" %} Restart</button>
+            <button class="btn btn-sm btn-outline-secondary">Restart</button>
           </form>{% endif %}</td>
       </tr>
+    {% empty %}<tr class="ft-none"><td colspan="4">No services yet. On the server, run <code>sudo smctl detect --apply</code></td></tr>
     {% endfor %}
     </tbody>
-  </table></div>
-  {% else %}<div class="empty-small">No services yet. On the {{ MACHINE }}, run <code>sudo smctl detect --apply</code></div>{% endif %}
+  </table>
 </section>
 {% endpartialdef %}
 
-{# ---------- Disks ---------- #}
 {% partialdef disks inline %}
-<section id="disks" class="anchor card" {% if oob %}hx-swap-oob="true"{% endif %}>
-  <div class="card-header">{% icon "disk" 17 %} Disks
-    {% if server.disks %}<div class="card-actions"><span class="muted small">{{ server.disks|length }} mount{{ server.disks|length|pluralize }}</span></div>{% endif %}</div>
-  <div class="disk-list">
+<section id="disks" class="anchor card ftable-card" aria-labelledby="disks-title" {% if oob %}hx-swap-oob="true"{% endif %}>
+  <div class="ploc-head"><h2 class="section-title" id="disks-title">Disks</h2></div>
+  <table class="table table-hover align-middle ftable sd-disks">
+    <thead><tr><th scope="col">Mounted at</th><th scope="col">Used</th><th scope="col">Free</th></tr></thead>
+    <tbody>
     {% for d in server.disks %}
-      <div class="disk">
-        <div class="disk-top"><span class="mono fw-medium text-wrap-any">{{ d.mount }}</span><span class="disk-size">{% if d.used %}{{ d.used|filesizeformat }} used of {% endif %}{{ d.total|filesizeformat }}{% if d.used and d.total %} · {{ d.total|sub:d.used|filesizeformat }} free{% endif %}</span></div>
-        {% meter d.percent d.mount %}
-      </div>
-    {% empty %}<div class="empty-small">No disk data yet.</div>{% endfor %}
-  </div>
+      <tr>
+        <td class="ft-name fw-semibold">{{ d.mount }}</td>
+        <td class="sd-meter">{% meter d.percent d.mount %}</td>
+        <td class="sd-text">{% if d.used and d.total %}{{ d.total|sub:d.used|filesizeformat }} of {% endif %}{{ d.total|filesizeformat }}</td>
+      </tr>
+    {% empty %}<tr class="ft-none"><td colspan="3">No disk data yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
 </section>
 {% endpartialdef %}
 
-{# ---------- Processes, containers, hardware (refreshed together) ---------- #}
+{# The sort and Show all choices live on this wrapper: it isn't swapped, so they survive a refresh. #}
 <div data-sort="cpu">
 {% partialdef workloads inline %}
-<div id="live-workloads" class="stack" {% if oob %}hx-swap-oob="true"{% endif %}>
+<div id="live-workloads" class="stack-in" {% if oob %}hx-swap-oob="true"{% endif %}>
 {% with inv=server.inventory %}
-  <section id="processes" class="anchor card">
-    <div class="card-header">{% icon "activity" 17 %} Top processes
-      {% if inv.processes %}<div class="card-actions">
-        <span class="muted small d-none d-sm-inline">{{ inv.processes.count }} running</span>
-        {% if inv.processes.memory %}<div class="segmented" role="group" aria-label="Sort processes">
-          <button type="button" data-sort-set="cpu" aria-pressed="true">By CPU</button>
-          <button type="button" data-sort-set="memory" aria-pressed="false">By memory</button>
-        </div>{% endif %}
+  <section id="processes" class="anchor card ftable-card" aria-labelledby="processes-title">
+    <div class="ploc-head sd-head">
+      <div><h2 class="section-title" id="processes-title">Top processes</h2>{% if inv.processes %}<p class="ft-sub mb-0">{{ inv.processes.count }} running</p>{% endif %}</div>
+      {% if inv.processes.memory %}<div class="segmented" role="group" aria-label="Sort processes">
+        <button type="button" data-sort-set="cpu" aria-pressed="true">By CPU</button>
+        <button type="button" data-sort-set="memory" aria-pressed="false">By memory</button>
       </div>{% endif %}
     </div>
-    {% if inv.processes %}
-    <div class="table-responsive"><table class="table table-sm align-middle mb-0 proc-table">
-      <thead><tr><th>Process</th><th>User</th><th class="num">CPU</th><th class="num">Memory</th></tr></thead>
+    <table class="table table-hover align-middle ftable sd-procs">
+      <thead><tr><th scope="col">Process</th><th scope="col">User</th><th scope="col">CPU</th><th scope="col">Memory</th></tr></thead>
+      {% if inv.processes %}
       <tbody class="by-cpu">{% include "fleet/_process_rows.html" with rows=inv.processes.cpu %}</tbody>
       {% if inv.processes.memory %}<tbody class="by-memory">{% include "fleet/_process_rows.html" with rows=inv.processes.memory %}</tbody>{% endif %}
-    </table></div>
-    {% else %}<div class="empty-small">This {{ MACHINE }}'s agent hasn't reported processes. Upgrade it from <strong>⋯ → Install / upgrade agent</strong>.</div>{% endif %}
+      {% else %}<tbody><tr class="ft-none"><td colspan="4">The agent hasn't reported processes. Upgrade it from the ⋯ menu above.</td></tr></tbody>{% endif %}
+    </table>
+    {% if inv.processes.cpu|length > 5 %}<button type="button" class="ft-more" data-show-all><span class="show-all">Show all</span><span class="show-few">Show fewer</span></button>{% endif %}
   </section>
 
-  <section id="containers" class="anchor card">
-    <div class="card-header">{% icon "box" 17 %} Containers
-      {% if inv.containers %}<div class="card-actions"><span class="muted small">{{ inv.containers|length }}</span></div>{% endif %}</div>
-    {% if inv.containers %}
-    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-      <thead><tr><th>Name</th><th>Image</th><th>State</th><th class="num">CPU</th><th class="num">Memory</th></tr></thead>
+  {% if inv.containers %}
+  <section id="containers" class="anchor card ftable-card" aria-labelledby="containers-title">
+    <div class="ploc-head"><h2 class="section-title" id="containers-title">Containers</h2></div>
+    <table class="table table-hover align-middle ftable">
+      <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">CPU</th><th scope="col">Memory</th></tr></thead>
       <tbody>{% for c in inv.containers %}
-        <tr {% if c.state != "running" %}class="row-muted"{% endif %}>
-          <td class="fw-semibold text-nowrap {% if not c.image %}mono{% endif %}">{{ c.name }}</td>
-          <td class="mono small text-body-secondary text-wrap-any">{{ c.image|default:"—" }}</td>
-          <td class="text-nowrap">{% if c.state == "running" %}{% service_badge "up" %}{% else %}<span class="muted small">{{ c.state }}</span>{% endif %}</td>
-          <td class="num">{% if c.cpu is not None %}{{ c.cpu|floatformat:1 }}%{% else %}—{% endif %}</td>
-          <td class="num text-body-secondary text-nowrap">{% if c.memory %}{{ c.memory|filesizeformat }}{% else %}—{% endif %}</td></tr>
+        <tr>
+          <td class="ft-name"><span class="fw-semibold">{{ c.name }}</span>{% if c.image %}<span class="ft-sub">{{ c.image }}</span>{% endif %}</td>
+          <td class="ft-status">{% if c.state == "running" %}{% state "service" "up" %}{% else %}<span class="child-status status-muted"><span class="status-dot" aria-hidden="true"></span>{{ c.state|capfirst }}</span>{% endif %}</td>
+          <td class="sd-num" data-label="CPU">{% if c.cpu is not None %}{{ c.cpu|floatformat:1 }}%{% endif %}</td>
+          <td class="sd-num" data-label="Memory">{% if c.memory %}{{ c.memory|filesizeformat }}{% endif %}</td></tr>
       {% endfor %}</tbody>
-    </table></div>
-    {% if not inv.containers.0.image %}<div class="card-footer small text-body-secondary">Show names, images and stopped containers: <code>sudo smctl docker enable</code></div>{% endif %}
-    {% else %}<div class="empty-small">No containers running.</div>{% endif %}
+    </table>
+    {% if not inv.containers.0.image %}<p class="sd-note">Show names, images and stopped containers: <code>sudo smctl docker enable</code></p>{% endif %}
   </section>
+  {% endif %}
 
   {% if inv.temps or inv.gpus %}
-  <section id="hardware" class="anchor card">
-    <div class="card-header">{% icon "cpu" 17 %} Hardware</div>
-    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-      <thead><tr><th>Sensor</th><th class="num">Now</th><th class="num">High</th></tr></thead>
+  <section id="hardware" class="anchor card ftable-card" aria-labelledby="hardware-title">
+    <div class="ploc-head"><h2 class="section-title" id="hardware-title">Temperatures</h2></div>
+    <table class="table table-hover align-middle ftable">
+      <thead><tr><th scope="col">Sensor</th><th scope="col">Now</th><th scope="col">Limit</th></tr></thead>
       <tbody>
       {% for t in inv.temps %}
-        <tr><td>{{ t.sensor }}</td>
-          <td class="num fw-semibold {% if t.high and t.current >= t.high %}text-critical{% endif %}">{{ t.current|floatformat:0 }}°C</td>
-          <td class="num text-body-secondary">{% if t.high %}{{ t.high|floatformat:0 }}°C{% else %}—{% endif %}</td></tr>
+        <tr><td class="ft-name fw-semibold">{{ t.sensor }}</td>
+          <td class="sd-num" data-label="Now"><span{% if t.high and t.current >= t.high %} class="text-critical"{% endif %}>{{ t.current|floatformat:0 }}°C</span></td>
+          <td class="sd-num" data-label="Limit">{% if t.high %}{{ t.high|floatformat:0 }}°C{% endif %}</td></tr>
       {% endfor %}
       {% for g in inv.gpus %}
-        <tr><td>{{ g.name }} <span class="row-sub d-block">{{ g.util|floatformat:0 }}% busy · {{ g.mem_used|filesizeformat }} of {{ g.mem_total|filesizeformat }}</span></td>
-          <td class="num fw-semibold">{{ g.temp|floatformat:0 }}°C</td><td class="num text-body-secondary">—</td></tr>
+        <tr><td class="ft-name"><span class="fw-semibold">{{ g.name }}</span><span class="ft-sub">{{ g.util|floatformat:0 }}% busy, {{ g.mem_used|filesizeformat }} of {{ g.mem_total|filesizeformat }}</span></td>
+          <td class="sd-num" data-label="Now">{{ g.temp|floatformat:0 }}°C</td><td class="sd-num" data-label="Limit"></td></tr>
       {% endfor %}
       </tbody>
-    </table></div>
+    </table>
   </section>
   {% endif %}
 {% endwith %}
@@ -281,144 +222,114 @@
 {% endpartialdef %}
 </div>
 
-{# ---------- Applications ---------- #}
 {% with apps=server.monitors.all %}{% if apps %}
-<section id="apps" class="anchor card"><div class="card-header">{% icon "globe" 17 %} Applications on this {{ MACHINE }}
-  <div class="card-actions"><a class="btn btn-sm btn-link" href="{% url 'monitors:list' %}">All applications {% icon "chevron" %}</a></div></div>
-  <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0">
-    <thead><tr><th>Application</th><th>Status</th><th class="num">Response</th><th class="num">Checked</th></tr></thead>
+<section id="apps" class="anchor card ftable-card" aria-labelledby="apps-title">
+  <div class="ploc-head"><h2 class="section-title" id="apps-title">Applications</h2></div>
+  <table class="table table-hover align-middle ftable">
+    <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Response</th><th scope="col">Checked</th></tr></thead>
     <tbody>{% for m in apps %}
-      <tr><td><a class="row-link" href="{% url 'monitors:detail' m.pk %}">{{ m.name }}</a><div class="row-sub mono text-wrap-any">{{ m.url }}</div></td>
-        <td>{% monitor_badge m.display_status %}</td>
-        <td class="num text-body-secondary">{% if m.last_response_ms is not None %}{{ m.last_response_ms }} ms{% else %}—{% endif %}</td>
-        <td class="num text-body-secondary text-nowrap">{{ m.last_checked_at|ago }}</td></tr>
+      <tr><td class="ft-name"><a class="ft-link" href="{% url 'monitors:detail' m.pk %}">{{ m.name }}</a><span class="ft-sub text-wrap-any">{{ m.url }}</span></td>
+        <td class="ft-status">{% state "monitor" m.display_status %}</td>
+        <td class="sd-num" data-label="Response">{% if m.last_response_ms is not None %}{{ m.last_response_ms }} ms{% endif %}</td>
+        <td class="ft-seen">{{ m.last_checked_at|ago }}</td></tr>
     {% endfor %}</tbody>
-  </table></div>
+  </table>
 </section>
 {% endif %}{% endwith %}
 
-{# ---------- Actions & logs ---------- #}
 {% if can_operate %}
-<section id="operate" class="anchor card"><div class="card-header">{% icon "play" 17 %} Actions</div><div class="card-body">
-  {% if server_tasks %}
-  <div class="task-block">
-    <div class="task-head">
-      <span class="task-title">Server tasks</span>
-      {% if server.package_manager %}<span class="chip" title="{{ package_manager_label }}">{% icon "box" 12 %} {{ server.package_manager }}</span>{% endif %}
-      {% if server.reboot_required %}<span class="chip chip-warning">{% icon "refresh" 12 %} Reboot needed</span>{% endif %}
-    </div>
-    {% if not server.supports_tasks %}
-    <p class="task-note">{% if can_admin %}<a href="{% url 'fleet:server_enroll' server.pk %}">Upgrade this {{ MACHINE }}'s agent</a>{% else %}Upgrade this {{ MACHINE }}'s agent{% endif %} to 2.3 to check for updates, upgrade packages, clean up and reboot from here. Then turn them on with <code>sudo smctl tasks on</code>.</p>
-    {% else %}
-    <div class="task-grid">
-      {% for t in server_tasks %}
-      <form class="task-card{% if not t.enabled %} is-off{% endif %}{% if t.task.key == 'reboot' %} is-danger{% endif %}" hx-post="{% url 'operations:job_create' %}" hx-target="#action-output"{% if t.confirm %} hx-confirm="{{ t.confirm }}"{% endif %}>
-        <input type="hidden" name="servers" value="{{ server.pk }}"><input type="hidden" name="action" value="_task:{{ t.task.key }}">
-        <span class="task-icon" aria-hidden="true">{% icon t.task.icon 16 %}</span>
-        <span class="task-text">
-          <span class="task-name">{{ t.task.label }}</span>
-          {% if t.enabled %}<span class="task-desc">{{ t.task.description }}</span>
-          {% else %}<span class="task-desc">Off on this {{ MACHINE }}. Turn on: <code>sudo smctl tasks on {{ t.task.key }}</code></span>{% endif %}
-        </span>
-        {% if t.enabled %}<button class="btn btn-sm {% if t.task.key == 'reboot' %}btn-outline-danger{% else %}btn-outline-primary{% endif %}">{% icon "play" %} Run</button>{% endif %}
-      </form>
-      {% endfor %}
-    </div>
-    {% endif %}
-  </div>
-  {% endif %}
-  {% if server.actions %}<div class="task-head mt-3"><span class="task-title">Your actions</span></div>{% endif %}
-  {% if server.actions %}
-    <div class="action-cards">
-    {% for a in server.actions %}
-      <form class="action-card" hx-post="{% url 'operations:job_create' %}" hx-target="#action-output" hx-confirm="Run '{{ a.name }}' on {{ server.name }}?">
-        <input type="hidden" name="servers" value="{{ server.pk }}"><input type="hidden" name="action" value="{{ a.name }}">
-        <span class="action-icon">{% icon "terminal" 16 %}</span>
-        <span class="action-text">
-          <span class="action-name mono">{{ a.name }}</span>
-          <span class="action-desc">{{ a.description|default:"Custom action" }}{% if a.timeout %} · up to {{ a.timeout|every }}{% endif %}</span>
-        </span>
-        <button class="btn btn-sm btn-outline-primary">{% icon "play" %} Run</button>
-      </form>
-    {% endfor %}
-    </div>
-  {% else %}<p class="text-body-secondary small mb-0">No actions yet. On the {{ MACHINE }}, add one with<br><code>sudo smctl action add deploy -- /opt/deploy/deploy.sh</code></p>{% endif %}
-  {% if can_shell and server.shell_enabled %}
-    <form class="shell-form" hx-post="{% url 'operations:job_create' %}" hx-target="#action-output">
-      <input type="hidden" name="servers" value="{{ server.pk }}"><input type="hidden" name="action" value="shell">
-      <label class="form-label" for="shell-cmd">Shell command <span class="chip ms-1">Admin</span></label>
-      <div class="d-flex gap-2"><div class="input-icon flex-grow-1">{% icon "terminal" 16 %}<input id="shell-cmd" class="form-control mono" name="command" placeholder="df -h" required autocomplete="off" spellcheck="false"></div>
-        <button class="btn btn-outline-danger">Run</button></div>
-      <div class="form-text">Runs as the agent user. Every command is audited.</div>
-    </form>
-  {% endif %}
-  {% if automations or server.apps or perms.automations.add_automation %}
-    <div class="script-strip">
-      <span class="task-title">Automations</span>
-      {% for a in automations %}<a class="chip" href="{% url 'automations:run_now' a.pk %}?server={{ server.pk }}" title="Run {{ a.name }} here">{% if a.kind == "deploy" %}{% icon "rocket" 12 %}{% elif a.kind == "script" %}{% icon "code" 12 %}{% else %}{% icon "play" 12 %}{% endif %} {{ a.name }}</a>{% endfor %}
-      {% for x in server.apps %}{% if not deploy_automations|get_item:x.name %}<span class="chip" title="{{ x.repo }} · {{ x.branch }}: no automation deploys it yet">{% icon "git-branch" 12 %} {{ x.name }} <span class="mono">{{ x.sha|slice:":7"|default:"not deployed" }}</span></span>{% endif %}{% endfor %}
-      {% if perms.automations.add_automation %}<a class="chip chip-ghost" href="{% url 'automations:create' %}?server={{ server.pk }}">{% icon "plus" 12 %} New</a>{% endif %}
-      {% if automations %}<a class="chip chip-ghost" href="{% url 'automations:list' %}">All →</a>{% endif %}
-    </div>
-  {% endif %}
-  <div id="action-output" class="mt-3"></div>
-</div></section>
-
-<section id="logs" class="anchor card"><div class="card-header">{% icon "file" 17 %} Logs</div><div class="card-body">
-  {% if server.log_names or server.can_follow_logs and server.journal_services %}
-  <form class="log-form" hx-post="{% url 'operations:job_create' %}" hx-target="#log-output">
-    <input type="hidden" name="servers" value="{{ server.pk }}">
-    <div class="log-form-row">
-      <select class="form-select" name="name" aria-label="Log">
-        {% if server.log_names %}<optgroup label="Log files">{% for n in server.log_names %}<option>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
-        {% if server.can_follow_logs and server.journal_services %}<optgroup label="Service journals (Follow)">{% for n in server.journal_services %}<option value="journal:{{ n }}">{{ n }}</option>{% endfor %}</optgroup>{% endif %}
-      </select>
-      <div class="input-suffix"><input class="form-control" style="width: 7.5rem" type="number" name="lines" value="200" min="1" max="2000" aria-label="Lines"><span>lines</span></div>
-      <button class="btn btn-outline-primary" name="action" value="tail_log">Tail</button>
-      {% if server.can_follow_logs %}
-      <input class="form-control" type="search" name="filter" maxlength="200" placeholder="Only lines containing…" aria-label="Filter">
-      <button class="btn btn-outline-primary text-nowrap" name="action" value="tail_follow" title="Stream new lines for up to 10 minutes">{% icon "play" %} Follow live</button>
-      {% endif %}
-    </div>
-  </form>
-  <div id="log-output" class="mt-3">
-    <div class="terminal-empty">{% icon "file" 22 %}<span>Pick a log and tail it{% if server.can_follow_logs %}, or follow new lines live{% endif %}. Output streams here.</span></div>
-  </div>
-  {% else %}<p class="text-body-secondary small mb-0">No logs yet. On the {{ MACHINE }}, run<br><code>sudo smctl log add app /var/log/app.log</code></p>{% endif %}
-</div></section>
-{% endif %}
-
-{# ---------- Activity ---------- #}
-<section id="activity" class="anchor card"><div class="card-header">{% icon "layers" 17 %} Recent commands
-  {% if perms.operations.view_job %}<div class="card-actions"><a class="btn btn-sm btn-link" href="{% url 'operations:job_list' %}">All jobs {% icon "chevron" %}</a></div>{% endif %}</div>
-  {% if recent_commands %}
-  <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0">
-    <thead><tr><th>When</th><th>Action</th><th>Status</th><th class="num">Exit</th><th><span class="visually-hidden">Output</span></th></tr></thead>
+<section id="operate" class="anchor card ftable-card" aria-labelledby="operate-title">
+  <div class="ploc-head"><h2 class="section-title" id="operate-title">Actions</h2></div>
+  <table class="table table-hover align-middle ftable sd-actions">
+    {% if server_tasks %}
     <tbody>
-    {% for c in recent_commands %}
-      <tr><td class="text-body-secondary text-nowrap">{{ c.created_at|ago }}</td><td class="mono">{{ c.job.summary }}</td><td>{% command_badge c.status %}</td>
-        <td class="num">{{ c.exit_code|default_if_none:"—" }}</td><td class="text-end"><a class="btn btn-sm btn-link" href="{% url 'operations:command_detail' c.pk %}">Output {% icon "chevron" %}</a></td></tr>
-    {% endfor %}
+      <tr class="ft-group"><th scope="rowgroup" colspan="2">Server tasks</th></tr>
+      {% if not server.supports_tasks %}
+      <tr class="ft-none"><td colspan="2">{% if can_admin %}<a href="{% url 'fleet:server_enroll' server.pk %}">Upgrade this server's agent</a>{% else %}Upgrade this server's agent{% endif %} to 2.3 to update packages, clean up and reboot from here. Then run <code>sudo smctl tasks on</code>.</td></tr>
+      {% else %}{% for t in server_tasks %}
+      <tr><td class="ft-name"><span class="fw-semibold">{{ t.task.label }}</span><span class="ft-sub">{% if t.enabled %}{{ t.task.description }}{% else %}Off. Turn it on with <code>sudo smctl tasks on {{ t.task.key }}</code>{% endif %}</span></td>
+        <td class="sd-act">{% if t.enabled %}<form hx-post="{% url 'operations:job_create' %}" hx-target="#action-output"{% if t.confirm %} hx-confirm="{{ t.confirm }}"{% endif %}><input type="hidden" name="servers" value="{{ server.pk }}"><input type="hidden" name="action" value="_task:{{ t.task.key }}"><button class="btn btn-sm {% if t.task.key == 'reboot' %}btn-outline-danger{% else %}btn-outline-secondary{% endif %}">Run<span class="visually-hidden"> {{ t.task.label }}</span></button></form>{% endif %}</td></tr>
+      {% endfor %}{% endif %}
     </tbody>
-  </table></div>
-  {% else %}
-  <div class="empty">{% icon "layers" 26 %}<div class="empty-title">Nothing run yet</div><div>Actions, restarts and log tails on this {{ MACHINE }} show up here.</div></div>
+    {% endif %}
+    <tbody>
+      <tr class="ft-group"><th scope="rowgroup" colspan="2">Your actions</th></tr>
+      {% for a in server.actions %}
+      <tr><td class="ft-name"><span class="fw-semibold">{{ a.name }}</span><span class="ft-sub">{{ a.description|default:"Custom action" }}{% if a.timeout %}, up to {{ a.timeout|every }}{% endif %}</span></td>
+        <td class="sd-act"><form hx-post="{% url 'operations:job_create' %}" hx-target="#action-output" hx-confirm="Run '{{ a.name }}' on {{ server.name }}?"><input type="hidden" name="servers" value="{{ server.pk }}"><input type="hidden" name="action" value="{{ a.name }}"><button class="btn btn-sm btn-outline-secondary">Run<span class="visually-hidden"> {{ a.name }}</span></button></form></td></tr>
+      {% empty %}<tr class="ft-none"><td colspan="2">None yet. On the server, add one with <code>sudo smctl action add deploy -- /opt/deploy/deploy.sh</code></td></tr>
+      {% endfor %}
+    </tbody>
+    {% if automations or server.apps or perms.automations.add_automation %}
+    <tbody>
+      <tr class="ft-group"><th scope="rowgroup" colspan="2"><span class="ft-group-in">Automations{% if perms.automations.add_automation %}<a class="ft-action" href="{% url 'automations:create' %}?server={{ server.pk }}">Add automation</a>{% endif %}</span></th></tr>
+      {% for a in automations %}
+      <tr><td class="ft-name"><span class="fw-semibold">{{ a.name }}</span><span class="ft-sub">{{ a.get_kind_display }}</span></td>
+        <td class="sd-act"><a class="btn btn-sm btn-outline-secondary" href="{% url 'automations:run_now' a.pk %}?server={{ server.pk }}">Run<span class="visually-hidden"> {{ a.name }}</span></a></td></tr>
+      {% endfor %}
+      {% for x in server.apps %}{% if not deploy_automations|get_item:x.name %}
+      <tr><td class="ft-name" colspan="2"><span class="fw-semibold">{{ x.name }}</span><span class="ft-sub">{{ x.repo }}, {{ x.branch }}{% if x.sha %} at {{ x.sha|slice:":7" }}{% else %}, not deployed{% endif %}. No automation deploys it yet.</span></td></tr>
+      {% endif %}{% endfor %}
+      {% if not automations and not server.apps %}<tr class="ft-none"><td colspan="2">None yet.</td></tr>{% endif %}
+    </tbody>
+    {% endif %}
+  </table>
+  {% if can_shell and server.shell_enabled %}
+  <form class="sd-shell" hx-post="{% url 'operations:job_create' %}" hx-target="#action-output">
+    <input type="hidden" name="servers" value="{{ server.pk }}"><input type="hidden" name="action" value="shell">
+    <div class="set-row"><label class="set-name" for="shell-cmd">Shell command</label>
+      <div class="set-control"><input id="shell-cmd" class="form-control mono" name="command" placeholder="df -h" required autocomplete="off" spellcheck="false"><div class="form-text">Runs as the agent user. Every command is audited.</div></div>
+      <div class="set-act"><button class="btn btn-outline-danger">Run</button></div></div>
+  </form>
   {% endif %}
+  <div id="action-output" class="sd-output"></div>
 </section>
 
-{# ---------- About ---------- #}
-<section id="about" class="anchor card"><div class="card-header">{% icon "info" 17 %} About</div>
-  <dl class="about-list">
-    <div><dt>Hostname</dt><dd class="mono">{{ server.hostname|default:"—" }}</dd></div>
-    <div><dt>Address</dt><dd class="mono">{{ server.remote_addr|default:"—" }}</dd></div>
-    <div><dt>Platform</dt><dd>{{ server.platform|default:"—" }}</dd></div>
-    <div><dt>Hardware</dt><dd>{% if server.cpu_count %}{{ server.cpu_count }} cores{% else %}—{% endif %}{% if server.memory_total %} · {{ server.memory_total|filesizeformat }} memory{% endif %}</dd></div>
-    <div><dt>Uptime</dt><dd>{{ server.uptime_seconds|duration }}</dd></div>
-    <div><dt>Agent</dt><dd>{% if server.agent_version %}v{{ server.agent_version }}{% else %}—{% endif %} · reports every {{ server.report_interval|every }}
-      {% if server.agent_outdated %}<div class="mt-1">{% if can_admin %}<a class="chip chip-warning" href="{% url 'fleet:server_enroll' server.pk %}" title="{% if server.can_remote_upgrade %}Or use ⋯ → Upgrade agent now{% else %}Run the upgrade command, or sudo smctl remote-upgrade on to upgrade from here{% endif %}">{% icon "download" 12 %} update available</a>{% else %}<span class="chip chip-warning">update available</span>{% endif %}</div>{% endif %}</dd></div>
-    <div><dt>Credential</dt><dd><code>{{ server.token_prefix }}…</code></dd></div>
-    <div><dt>Added</dt><dd>{{ server.created_at|date:"M j, Y, H:i" }}</dd></div>
-  </dl>
+<section id="logs" class="anchor card ftable-card" aria-labelledby="logs-title">
+  <div class="ploc-head set-head"><h2 class="section-title" id="logs-title">Logs</h2></div>
+  {% if server.log_names or server.can_follow_logs and server.journal_services %}
+  <form class="log-form-row sd-logs" hx-post="{% url 'operations:job_create' %}" hx-target="#log-output">
+    <input type="hidden" name="servers" value="{{ server.pk }}">
+    <select class="form-select" name="name" aria-label="Log">
+      {% if server.log_names %}<optgroup label="Log files">{% for n in server.log_names %}<option>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+      {% if server.can_follow_logs and server.journal_services %}<optgroup label="Service journals (Follow)">{% for n in server.journal_services %}<option value="journal:{{ n }}">{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+    </select>
+    {% if server.can_follow_logs %}<input class="form-control" type="search" name="filter" maxlength="200" placeholder="Only lines containing" aria-label="Only lines containing">{% endif %}
+    <div class="input-suffix"><input class="form-control" style="width: 7.5rem" type="number" name="lines" value="200" min="1" max="2000" aria-label="Lines"><span>lines</span></div>
+    <button class="btn btn-outline-secondary" name="action" value="tail_log">Show</button>
+    {% if server.can_follow_logs %}<button class="btn btn-outline-secondary text-nowrap" name="action" value="tail_follow" title="Stream new lines for up to 10 minutes">Follow live</button>{% endif %}
+  </form>
+  <div id="log-output" class="sd-output"></div>
+  {% else %}<p class="sd-note">No logs yet. On the server, run <code>sudo smctl log add app /var/log/app.log</code></p>{% endif %}
+</section>
+{% endif %}
+
+<section id="activity" class="anchor card ftable-card" aria-labelledby="activity-title">
+  <div class="ploc-head"><h2 class="section-title" id="activity-title">Recent commands</h2>{% if perms.operations.view_job and recent_commands %}<a class="ft-action" href="{% url 'operations:job_list' %}">See all</a>{% endif %}</div>
+  <table class="table table-hover align-middle ftable">
+    <thead><tr><th scope="col">Command</th><th scope="col">Status</th><th scope="col">When</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+    <tbody>
+    {% for c in recent_commands %}
+      <tr><td class="ft-name"><a class="ft-link" href="{% url 'operations:command_detail' c.pk %}">{{ c.job.summary }}</a></td>
+        <td class="ft-status">{% state "command" c.status %}{% if c.exit_code %}<span class="ft-sub">Exit code {{ c.exit_code }}</span>{% endif %}</td>
+        <td class="ft-seen">{{ c.created_at|ago }}</td>
+        <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td></tr>
+    {% empty %}<tr class="ft-none"><td colspan="4">Nothing run yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section id="about" class="anchor card ftable-card" aria-labelledby="about-title">
+  <div class="ploc-head set-head"><h2 class="section-title" id="about-title">About</h2></div>
+  <table class="table align-middle ftable ft-pairs sd-about"><tbody>
+    {% if server.hostname %}<tr><th scope="row">Hostname</th><td><span id="hero-host">{{ server.hostname }}</span> <button type="button" class="icon-btn icon-btn-sm" data-copy="#hero-host" title="Copy hostname" aria-label="Copy hostname">{% icon "copy" 14 %}</button></td></tr>{% endif %}
+    {% if server.remote_addr %}<tr><th scope="row">Address</th><td>{{ server.remote_addr }}</td></tr>{% endif %}
+    {% if server.platform %}<tr><th scope="row">System</th><td>{{ server.platform }}</td></tr>{% endif %}
+    <tr><th scope="row">Agent</th><td>{% if server.agent_version %}v{{ server.agent_version }}, reports{% else %}Reports{% endif %} every {{ server.report_interval|every }}{% if server.agent_outdated %}<span class="ft-sub">{% if can_admin %}<a href="{% url 'fleet:server_enroll' server.pk %}">An update is available</a>{% else %}An update is available{% endif %}</span>{% endif %}</td></tr>
+    <tr><th scope="row">Credential</th><td><code>{{ server.token_prefix }}…</code></td></tr>
+    <tr><th scope="row">Added</th><td>{{ server.created_at|date:"j M Y, H:i" }}</td></tr>
+  </tbody></table>
 </section>
 
 </div>
