@@ -41,7 +41,7 @@ def _where(request) -> str:
     if match is None:
         return ""
     app, name = match.app_name, match.url_name or ""
-    solo, lists_devices = request.account.kind == "solo", request.account.lists_devices
+    lists_devices = request.account.lists_devices
     if name == "account_2fa":
         return "settings"
     if app == "devices":
@@ -51,8 +51,8 @@ def _where(request) -> str:
     if app == "tenants":
         return "people" if name == "people" or "person" in name else name
     if app == "operations":
-        if "ssh" in name:  # developers open it from Servers
-            return "servers" if solo else "terminal"
+        if "ssh" in name:  # the terminal opens from Servers
+            return "servers"
         return "automations"
     if app == "alerts":
         if "maintenance" in name:
@@ -66,7 +66,7 @@ def build(request, counts: dict) -> list[Section]:
     if account is None:
         return []
     here, can, has, n = _where(request), user.has_perm, account.has, counts.get
-    solo, family = account.kind == "solo", account.kind == "family"
+    family = account.kind == "family"
 
     def link(key, label, icon, url_name, query="", **badge):
         return Item(label, icon, reverse(url_name) + query, active=here == key, **badge)
@@ -90,8 +90,6 @@ def build(request, counts: dict) -> list[Section]:
     if has("operations") and can("automations.view_automation"):
         machines.append(link("automations", "Automations", "zap", "automations:list",
                              **_badge(n("runs_waiting"), "waiting for approval", tone="warning")))  # fmt: skip
-    if has("operations") and can("operations.run_shell") and not solo:
-        machines.append(link("terminal", "Terminal", "terminal", "operations:ssh"))
 
     if can("alerts.view_alert"):
         alerting.append(link("alerts", "Alerts", "bell", "alerts:list",

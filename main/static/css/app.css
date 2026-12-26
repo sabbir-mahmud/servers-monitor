@@ -191,16 +191,23 @@ code { font-family: var(--font-mono); font-size: .85em; background: var(--surfac
 .user-btn-name { font-weight: 600; font-size: .86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .user-btn-role { font-size: .75rem; color: var(--ink-2); }
 /* Placed by CSS, not Popper: it must land right even while the phone drawer slides in. */
-.sidebar-foot .user-menu { left: .75rem; bottom: calc(100% - .25rem); width: 260px; max-height: calc(100dvh - 5.5rem); margin: 0; padding: .35rem; overflow-y: auto; }
-.user-menu .dropdown-item { display: flex; align-items: center; gap: .6rem; min-height: 36px; border-radius: 7px; }
+.sidebar-foot .user-menu { left: .75rem; right: .75rem; bottom: 100%; min-width: 0; max-height: calc(100dvh - 5.5rem); margin: 0; padding: 0; overflow-y: auto; }
+.user-menu-group { padding: .35rem; }
+.user-menu-group + .user-menu-group { border-top: 1px solid var(--line); }
+.user-menu-who { padding: .65rem .85rem; font-size: .8rem; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-menu-label { padding: .3rem .5rem; font-size: .8rem; color: var(--ink-2); }
+.user-menu-row { display: flex; align-items: center; justify-content: space-between; }
+.user-menu-accounts { display: flex; flex-direction: column; gap: 1px; max-height: 13rem; overflow-y: auto; }
+.user-menu .dropdown-item { display: flex; align-items: center; gap: .65rem; min-height: 36px; padding: .4rem .5rem; border-radius: 8px; }
 .user-menu .dropdown-item[hidden] { display: none; }
-.user-menu .dropdown-item > .icon { color: var(--ink-2); }
-.user-menu .dropdown-item:disabled { opacity: 1; background: var(--surface-2); }
+.user-menu .dropdown-item > .icon { margin: 0; color: var(--ink-2); }
+.user-menu .dropdown-item:disabled { opacity: 1; }
 .user-menu .dropdown-item:disabled > .icon { color: var(--accent-ink); }
-.user-menu-group { margin-top: .35rem; padding-top: .35rem; border-top: 1px solid var(--line); }
-.user-menu-label { padding: .3rem .6rem .35rem; font-size: .75rem; font-weight: 600; color: var(--ink-2); }
-.user-menu-accounts { display: flex; flex-direction: column; gap: 2px; max-height: 13rem; overflow-y: auto; }
-.user-menu .theme-switch { margin-bottom: .2rem; }
+.theme-switch { display: flex; gap: 2px; }
+.theme-switch > button { display: grid; place-items: center; width: 34px; height: 30px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--ink-2); transition: background .12s ease, color .12s ease; }
+.theme-switch > button:hover { color: var(--ink); }
+.theme-switch > [aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
+.theme-switch > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .topbar { display: none; }
 .sidebar-close { display: none; }
@@ -219,6 +226,7 @@ code { font-family: var(--font-mono); font-size: .85em; background: var(--surfac
   [data-nav="rail"] .nav-badge { display: none; }
   [data-nav="rail"] .nav-badge:is(.is-critical, .is-warning, .is-info) { display: block; position: absolute; top: 7px; right: 8px; width: 9px; min-width: 0; height: 9px; padding: 0;
     font-size: 0; box-shadow: 0 0 0 2px var(--sidebar); }
+  [data-nav="rail"] .sidebar-foot .user-menu { right: auto; width: 240px; }
   [data-nav="rail"] .user-btn { justify-content: center; padding: .4rem 0; }
 }
 @media (max-width: 991.98px) {
@@ -233,6 +241,7 @@ code { font-family: var(--font-mono); font-size: .85em; background: var(--surfac
   .sidebar-close { display: inline-grid; width: 40px; height: 40px; }
   .sidebar-rail-btn { display: none; }
   .side-link, .user-menu .dropdown-item { min-height: 44px; }
+  .theme-switch > button { width: 44px; height: 40px; }
   .sidebar-foot { padding-bottom: max(.6rem, env(safe-area-inset-bottom)); }
   .content { padding: 1.25rem 1rem 3rem; }
 }
@@ -247,8 +256,6 @@ code { font-family: var(--font-mono); font-size: .85em; background: var(--surfac
 }
 .segmented > button:hover, .segmented > a:hover { color: var(--ink); }
 .segmented > .active, .segmented > [aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm), 0 1px 3px rgb(0 0 0 / .06); }
-.theme-switch { display: flex; width: 100%; }
-.theme-switch > button { flex: 1; justify-content: center; padding: .35rem 0; }
 
 /* ---------- Page header ---------- */
 .page-head { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: flex-end; margin-bottom: 1.75rem; }
@@ -750,10 +757,10 @@ a.avatar:hover { color: var(--accent-ink); }
 
 /* ---- accounts in the sidebar's menu ------------------------------------------------ */
 .account-mark { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; flex: none;
-  background: var(--accent); color: #fff; font-weight: 700; font-size: .78rem; }
+  background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink-2); font-weight: 650; font-size: .76rem; }
 .account-text { display: flex; flex-direction: column; min-width: 0; flex: 1; text-align: left; }
 .account-name { font-weight: 600; font-size: .84rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-.account-kind { font-size: .7rem; color: var(--muted); }
+.account-kind { font-size: .75rem; line-height: 1.35; font-weight: 400; color: var(--ink-2); }
 
 /* ---- account type picker (sign-up, new account) -------------------------------- */
 .kind-grid { display: grid; gap: .6rem; grid-template-columns: 1fr; }

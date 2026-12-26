@@ -146,7 +146,7 @@ names); upgrading gets the relay backlog fixes below.
   stored encrypted (from `SECRET_KEY`), only after it worked, and is private to the person
   who saved it; it's decrypted only to open the connection and never sent back to a
   browser. Audited (`ssh.login_saved`, `ssh.login_removed`).
-- **SSH terminal in the browser** (Terminal in the sidebar, or SSH on a server's page):
+- **SSH terminal in the browser** (Terminal on the Servers page, or SSH on a server's page):
   user, IP, port and a password or private key open an interactive terminal (xterm.js).
   Owner and Admin only; host keys trusted on first use per account; audited (`ssh.open`, `ssh.close`, `ssh.failed`); idle and abandoned sessions
   close. New dependency: `paramiko`. New settings: `SSH_ALLOW_PRIVATE_TARGETS`,

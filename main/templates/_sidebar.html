@@ -42,28 +42,29 @@
       {% icon "chevrons" 15 %}
     </button>
     <div class="dropdown-menu user-menu">
-      {% if not ACCOUNT %}<a class="dropdown-item" href="{% url 'settings' %}">{% icon "settings" 16 %} Settings</a>{% endif %}
+      {% if user.email %}<div class="user-menu-group user-menu-who" title="{{ user.email }}"><span class="visually-hidden">Signed in as </span>{{ user.email }}</div>{% endif %}
       {% if MEMBERSHIPS|length > 1 %}
       <div class="user-menu-group" role="group" aria-labelledby="switch-title">
         <div class="user-menu-label" id="switch-title">Switch account</div>
         <div class="user-menu-accounts">
           {% for m in MEMBERSHIPS %}
           <form method="post" action="{% url 'tenants:switch' %}">{% csrf_token %}<input type="hidden" name="account" value="{{ m.account_id }}">
-            <button class="dropdown-item"{% if m.account_id == ACCOUNT.pk %} disabled aria-current="true"{% endif %}><span class="account-mark" aria-hidden="true">{{ m.account.name|slice:":1"|upper }}</span><span class="account-text"><span class="account-name">{{ m.account.name }}</span><span class="account-kind">{{ m.account.get_kind_display }} · {{ m.role_label }}</span></span>{% if m.account_id == ACCOUNT.pk %}{% icon "check" 16 %}{% endif %}</button>
+            <button class="dropdown-item"{% if m.account_id == ACCOUNT.pk %} disabled aria-current="true"{% endif %}><span class="account-mark" aria-hidden="true">{{ m.account.name|slice:":1"|upper }}</span><span class="account-text"><span class="account-name">{{ m.account.name }}</span><span class="account-kind">{{ m.account.get_kind_display }} · {{ m.role_label }}</span></span>{% if m.account_id == ACCOUNT.pk %}{% icon "tick" 16 %}{% endif %}</button>
           </form>
           {% endfor %}
         </div>
       </div>
       {% endif %}
-      <div class="user-menu-group">
+      <div class="user-menu-group user-menu-row">
         <div class="user-menu-label" id="theme-title">Appearance</div>
-        <div class="segmented theme-switch" role="group" aria-labelledby="theme-title">
-          <button type="button" data-theme-set="light" aria-pressed="false">{% icon "sun" 14 %} Light</button>
-          <button type="button" data-theme-set="system" aria-pressed="true">{% icon "monitor" 14 %} Auto</button>
-          <button type="button" data-theme-set="dark" aria-pressed="false">{% icon "moon" 14 %} Dark</button>
+        <div class="theme-switch" role="group" aria-labelledby="theme-title">
+          <button type="button" data-theme-set="light" aria-pressed="false" aria-label="Light" title="Light">{% icon "sun" 16 %}</button>
+          <button type="button" data-theme-set="system" aria-pressed="true" aria-label="Auto" title="Auto: same as this device">{% icon "monitor" 16 %}</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false" aria-label="Dark" title="Dark">{% icon "moon" 16 %}</button>
         </div>
       </div>
       <div class="user-menu-group">
+        {% if not ACCOUNT %}<a class="dropdown-item" href="{% url 'settings' %}">{% icon "settings" 16 %} Settings</a>{% endif %}
         <button type="button" class="dropdown-item" data-install-app hidden>{% icon "download" 16 %} Install app</button>
         <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#logout-dialog">{% icon "logout" 16 %} Log out</button>
       </div>

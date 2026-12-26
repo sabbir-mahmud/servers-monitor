@@ -9,7 +9,7 @@
   </div>
   <div class="page-actions">
     {% if kind == "server" %}
-    {% if ACCOUNT.kind == "solo" and perms.operations.run_shell %}<a class="btn btn-outline-secondary" href="{% url 'operations:ssh' %}">Terminal</a>{% endif %}
+    {% if perms.operations.run_shell %}<a class="btn btn-outline-secondary" href="{% url 'operations:ssh' %}">Terminal</a>{% endif %}
     {% if perms.fleet.add_server %}<a class="btn btn-primary" href="{% url 'fleet:server_create' %}">{% icon "plus" %} Add server</a>{% endif %}
     {% elif perms.devices.add_device %}<a class="btn btn-primary" href="{% url 'devices:create' %}">{% icon "plus" %} Add device</a>{% endif %}
   </div>

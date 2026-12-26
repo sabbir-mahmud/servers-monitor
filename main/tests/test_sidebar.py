@@ -36,7 +36,7 @@ SOLO = {
     "Account": ["Audit log", "Settings"],
 }
 COMPANY = {
-    "Infrastructure": ["Servers", "Devices", "Applications", "Automations", "Terminal"],
+    "Infrastructure": ["Servers", "Devices", "Applications", "Automations"],
     "Alerting": ["Alerts", "Maintenance", "Notifications"],
     "Team": ["Members", "Staff"],
     "Account": ["Audit log", "Settings"],
@@ -75,7 +75,7 @@ def test_every_link_opens_and_highlights_only_itself(client, django_user_model, 
     ("company", "devices:create", "Devices"),
     ("company", "alerts:maintenance_create", "Maintenance"), ("company", "users:invite", "Members"),
     ("company", "operations:job_list", "Automations"),
-    ("company", "operations:ssh", "Terminal"), ("solo", "operations:ssh", "Servers"),
+    ("company", "operations:ssh", "Servers"), ("solo", "operations:ssh", "Servers"),
 ])  # fmt: skip
 def test_inner_pages_highlight_their_section(client, django_user_model, kind, page, label):
     sign_in(client, django_user_model, kind)
@@ -104,6 +104,13 @@ def test_a_login_without_an_account_still_gets_the_shell(client, django_user_mod
 def test_big_counts_stay_short():
     assert Item("Alerts", "bell", "/", count=100).shown_count == "99+"
     assert Item("Alerts", "bell", "/", count=99).shown_count == "99"
+
+
+@pytest.mark.parametrize("role,offered", [("owner", True), ("admin", True), ("operator", False)])
+def test_companies_open_the_terminal_from_servers(client, django_user_model, role, offered):
+    sign_in(client, django_user_model, "company", role)
+    page = client.get(reverse("fleet:dashboard"), {"kind": "server"}).content.decode()
+    assert page.count(f'href="{reverse("operations:ssh")}"') == int(offered)
 
 
 def test_developers_see_that_name_and_open_the_terminal_from_servers(client, django_user_model):
