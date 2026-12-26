@@ -42,7 +42,7 @@
 <div class="stack">
 <div data-sort="runs">
 {% partialdef history inline %}
-<div id="history" class="stack-in" {% if has_open %}hx-get="{% url 'automations:detail' a.pk %}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+<div id="history" class="stack-in" hx-get="{% url 'automations:detail' a.pk %}" hx-trigger="every {% if has_open %}3s{% else %}10s{% endif %}" hx-swap="outerHTML">
   <section class="card ftable-card" aria-label="Right now">
   <table class="table align-middle ftable ft-pairs">
     <tbody>
@@ -97,7 +97,7 @@
     {% empty %}<tr class="ft-none"><td colspan="3">None saved. You choose servers each time you run it.</td></tr>{% endfor %}
     {% else %}{% for s in targets %}
       <tr><td class="ft-name"><a class="ft-link" href="{% url 'fleet:server_detail' s.pk %}">{{ s.name }}</a><span class="ft-sub">{{ s.get_environment_display }}</span></td>
-        <td class="ft-status">{% if a.needs_shell and not s.shell_enabled %}<span class="child-status status-warning"><span class="status-dot" aria-hidden="true"></span>Shell is off</span><span class="ft-sub">It's skipped there</span>{% else %}<span class="child-status status-good"><span class="status-dot" aria-hidden="true"></span>Yes</span>{% endif %}</td>
+        <td class="ft-status">{% if s.not_ready %}<span class="child-status status-warning"><span class="status-dot" aria-hidden="true"></span>{% if a.needs_shell and not s.shell_enabled %}Shell is off</span><span class="ft-sub">It's skipped there</span>{% else %}No</span><span class="ft-sub">{{ s.not_ready|capfirst }}</span>{% endif %}{% else %}<span class="child-status status-good"><span class="status-dot" aria-hidden="true"></span>Yes</span>{% endif %}</td>
         <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td></tr>
     {% empty %}<tr class="ft-none"><td colspan="3">None saved. You choose servers each time you run it.</td></tr>{% endfor %}{% endif %}
     </tbody>

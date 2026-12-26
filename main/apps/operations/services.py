@@ -62,6 +62,8 @@ class JobError(Exception):
 
 def clean_args(action: str, raw: dict) -> dict:
     """Normalise operator input to the exact argument shape the agent accepts."""
+    if raw.get("source"):  # already cleaned: an automation's saved arguments, run again
+        raw = {**raw, "name": log_value(raw), "filter": raw.get("filter") or raw.get("query")}
     if action == "_upgrade":
         from apps.fleet import agentdist
 

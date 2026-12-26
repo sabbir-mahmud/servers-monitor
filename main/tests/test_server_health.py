@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from apps.agent_api.schema import clean_report
 from apps.alerts.models import Alert, AlertKind
+from apps.automations.models import Automation
 from apps.automations.templates import TEMPLATES
 from apps.fleet import services
 from apps.fleet.models import LogRule, Server, ServerLogin
@@ -427,3 +428,70 @@ def test_no_template_needs_code_evaluation():
         for trigger in re.findall(r'hx-trigger="([^"]*)"', text):
             assert not re.search(r"(^|\s)\[", trigger), path
         assert "hx-on" not in text and "'js:" not in text, path
+
+
+@pytest.mark.parametrize("action,name,text", [
+    ("log_search", "nginx_error", "boom"),
+    ("log_search", "journal:nginx", "boom"),
+    ("log_search", "container:web", "boom"),
+    ("tail_follow", "journal:nginx", ""),
+    ("tail_follow", "container:web", "boom"),
+    ("tail_log", "container:web", ""),
+    ("tail_log", "nginx_error", ""),
+    ("restart_container", "web", ""),
+])  # fmt: skip
+def test_saved_as_an_automation_it_runs_the_same(
+    agent, client, admin_user, django_capture_on_commit_callbacks, action, name, text
+):
+    """Saved arguments are checked again when a run starts: they must survive that."""
+    agent.heartbeat(facts(inventory=containers()))
+    client.force_login(admin_user)
+    client.post(reverse("automations:create"), {
+        "kind": "action", "name": "Saved", "action": action, "arg_name": name, "arg_filter": text,
+        "arg_lines": 50, "interpreter": "bash", "branch": "main", "servers": [agent.server.pk],
+        "is_enabled": "on", "batch_size": 1, "pause_seconds": 0,
+    })  # fmt: skip
+    a = Automation.objects.get()
+    edit = client.get(reverse("automations:update", args=[a.pk])).content.decode()
+    assert f'value="{name}"' in edit
+    with django_capture_on_commit_callbacks(execute=True):
+        client.post(reverse("automations:run_now", args=[a.pk]), {"servers": [agent.server.pk]})
+    (sent,) = [m for m in agent.mailbox() if m["t"] == "cmd"]
+    assert sent["action"] == action and sent["args"] == a.args
+
+
+def test_automation_page_says_why_a_server_isnt_ready(agent, client, admin_user):
+    """It said "Yes" for anything but shell, then the run failed."""
+    disk_usage = {"name": "disk_usage", "description": "", "timeout": 60}
+    off = {"features": ["tasks", "log_search"], "shell": False, "actions": [disk_usage]}
+    agent.heartbeat(report(capabilities=off))
+    client.force_login(admin_user)
+
+    def ready(action, args):
+        a = Automation.objects.create(
+            account=agent.server.account,
+            name=f"{action} {args}"[:50],
+            kind="action",
+            action=action,
+            args=args,
+        )
+        a.servers.add(agent.server)
+        return client.get(reverse("automations:detail", args=[a.pk])).content.decode()
+
+    assert "The updates task is off on the server" in ready("_task", {"task": "updates"})
+    assert "Container control is off" in ready("restart_container", {"name": "web"})
+    assert "Shell is off" in ready("shell", {"command": "true"})
+    assert "</span>Yes</span>" in ready("disk_usage", {})
+
+
+def test_open_automation_page_notices_new_runs(agent, client, admin_user):
+    """It only refreshed while a run was open, so it never saw a scheduled one start."""
+    client.force_login(admin_user)
+    a = Automation.objects.create(
+        account=agent.server.account, name="Idle", kind="action", action="disk_usage"
+    )
+    url = reverse("automations:detail", args=[a.pk])
+    assert 'hx-trigger="every 10s"' in client.get(url).content.decode()
+    a.runs.create(trigger="schedule", status="running")
+    html = client.get(url, headers={"HX-Request": "true"}).content.decode()
+    assert 'hx-trigger="every 3s"' in html and "Schedule" in html

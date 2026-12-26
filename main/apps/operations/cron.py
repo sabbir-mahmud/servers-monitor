@@ -134,6 +134,8 @@ def describe(expr: str) -> str:
     if len(parts) != 5:
         return expr
     minute, hour, day, month, weekday = (p.lower() for p in parts)
+    if minute == hour == day == month == weekday == "*":
+        return "every minute"
     if minute.startswith("*/") and hour == day == month == weekday == "*":
         return f"every {minute[2:]} min"
     if minute.isdigit() and hour == "*" and day == month == weekday == "*":

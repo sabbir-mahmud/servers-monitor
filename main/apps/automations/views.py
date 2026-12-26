@@ -14,6 +14,7 @@ from django.views.generic import DeleteView, DetailView, FormView, ListView
 from apps.audit.services import record
 from apps.core.mixins import HtmxTemplateMixin, StaffViewMixin
 from apps.operations.models import ACTIVE_STATUSES, CommandStatus
+from apps.operations.services import reason_unavailable
 from apps.tenants.scoping import AccountScopedMixin, get_scoped_or_404, scoped
 
 from . import services, webhooks
@@ -226,6 +227,10 @@ class AutomationDetailView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin
             and (not a.needs_shell or user.has_perm("operations.run_shell")),
         )
         ctx.update(_run_stats(runs))
+        if a.kind != Kind.DEPLOY:
+            action, args = a.job_spec()
+            for s in ctx["targets"]:  # the same check a run makes
+                s.not_ready = reason_unavailable(s, action, args)
         if a.kind == Kind.DEPLOY:
             ctx["commits"] = services.server_commits(a)
             ctx["last_good"] = next((r for r in runs if r.status == RunStatus.SUCCEEDED), None)

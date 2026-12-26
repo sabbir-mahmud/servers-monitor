@@ -119,6 +119,11 @@ names); upgrading gets the relay backlog fixes below.
 - **Live pages really pause in background tabs.** They kept refreshing and logged an error,
   because the security policy blocked the check.
 - A server's *Recent commands* updates by itself, and short runs show seconds, not "0 minutes".
+- **Saved log automations run.** Searching a log, or reading a service's journal or a
+  container's log, always failed once saved as an automation ("Type what to search for").
+- An automation's page says why a server isn't ready (a task or container control is off, no
+  such log), instead of "Yes" followed by a failed run.
+- An open automation page shows new scheduled and pushed runs by itself.
 
 ### Changed
 

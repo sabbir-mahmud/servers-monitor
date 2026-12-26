@@ -53,8 +53,8 @@ class JobForm(AccountFormMixin, forms.Form):
     name = forms.CharField(
         required=False,
         max_length=200,
-        label="Log / service name",
-        help_text="For logs and 'Restart service'.",
+        label="Log, service or container",
+        help_text="As the server's page lists it. A service's journal is journal:name, a container's log container:name.",
     )
     lines = forms.IntegerField(required=False, min_value=1, max_value=2000, initial=200)
     filter = forms.CharField(required=False, max_length=200, label="Only lines containing")

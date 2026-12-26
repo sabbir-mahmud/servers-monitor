@@ -22,7 +22,7 @@ class AutomationForm(AccountFormMixin, forms.ModelForm):
     """What runs, where, when, and how it rolls out: one form for every kind."""
 
     # Action arguments (kind=action). Prefixed: `name` is the automation's own.
-    arg_name = forms.CharField(required=False, max_length=200, label="Log / service name")
+    arg_name = forms.CharField(required=False, max_length=200, label="Log, service or container")
     arg_lines = forms.IntegerField(required=False, min_value=1, max_value=2000, initial=200,
                                    label="Lines")  # fmt: skip
     arg_filter = forms.CharField(required=False, max_length=200, label="Only lines containing")
