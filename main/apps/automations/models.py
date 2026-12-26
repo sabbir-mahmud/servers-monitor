@@ -35,6 +35,9 @@ class Kind(models.TextChoices):
     DEPLOY = "deploy", "Git deploy"
 
 
+KIND_ICONS = {Kind.ACTION: "zap", Kind.SCRIPT: "terminal", Kind.DEPLOY: "git-branch"}
+
+
 class Interpreter(models.TextChoices):
     BASH = "bash", "Bash"
     SH = "sh", "POSIX sh"

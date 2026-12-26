@@ -138,6 +138,10 @@ def describe(expr: str) -> str:
         return f"every {minute[2:]} min"
     if minute.isdigit() and hour == "*" and day == month == weekday == "*":
         return f"hourly at :{int(minute):02d}"
+    hours = hour.split(",")
+    if minute.isdigit() and 2 <= len(hours) <= 3 and all(h.isdigit() for h in hours):
+        if day == month == weekday == "*":
+            return "daily " + ", ".join(f"{int(h):02d}:{int(minute):02d}" for h in hours)
     if not (minute.isdigit() and hour.isdigit()) or month != "*":
         return expr
     at = f"{int(hour):02d}:{int(minute):02d}"

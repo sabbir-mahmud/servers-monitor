@@ -19,7 +19,7 @@ from apps.tenants.scoping import AccountScopedMixin, get_scoped_or_404, scoped
 from . import services, webhooks
 from . import templates as presets
 from .forms import AutomationForm, RunForm
-from .models import OPEN_STATUSES, Automation, Kind, Run, RunStatus, Trigger
+from .models import KIND_ICONS, OPEN_STATUSES, Automation, Kind, Run, RunStatus, Trigger
 
 MAX_WEBHOOK_BODY = 1024 * 1024
 START_FILTERS = [("scheduled", "On a schedule"), ("push", "On push"), ("manual", "By hand")]
@@ -165,7 +165,7 @@ class AutomationCreateView(_AutomationFormView):
         if not request.GET:
             return render(request, "automations/templates.html", {
                 "categories": presets.grouped(request.user), "tab": "automations",
-                "kind_choices": [(k, label) for k, label in Kind.choices
+                "kind_choices": [(k, label, KIND_ICONS[k]) for k, label in Kind.choices
                                  if k != Kind.SCRIPT or request.user.has_perm("operations.run_shell")],
             })  # fmt: skip
         return super().get(request, *args, **kwargs)

@@ -1188,6 +1188,7 @@ form:not(.card) > .set-row:last-child:not(details *) { border-bottom: 1px solid 
   .ftable.ap-log .ft-seen { justify-self: start; }
   .tpl-table .ft-name { width: auto; grid-column: 1 / -1; }
   .table.tpl-table > tbody > tr > .tpl-type { font-size: .82rem; }
+  .table.tpl-table > tbody > tr > .ft-name + .tpl-type { padding-left: calc(36px + .8rem) !important; }
   .table.tpl-table > tbody > tr > .tpl-type:empty { display: none; }
   .auto-list .ft-name { width: auto; }
   .auto-list tr:not(:has(.sd-act form, .sd-act a)) .ft-name { grid-column: 1 / -1; }
@@ -1650,6 +1651,7 @@ body.ssh-fullscreen { overflow: hidden; }
 .script-editor { min-height: 14rem; font-size: .82rem; line-height: 1.6; resize: vertical; tab-size: 2; white-space: pre; overflow-x: auto; }
 .ftable-card > [data-kind-section] > .set-row { border-bottom: 1px solid var(--line); } /* also the last one in its group */
 .tpl-type { font-size: .9rem; color: var(--ink-2); }
+.tpl-table .avatar-shared { color: var(--ink-2); }
 @keyframes run-pulse { 50% { opacity: .3; } }
 .chip-good { background: color-mix(in srgb, var(--good) 14%, var(--surface)); color: var(--good-ink); }
 .copy-field { display: flex; align-items: center; gap: .25rem; padding: .35rem .35rem .35rem .65rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }

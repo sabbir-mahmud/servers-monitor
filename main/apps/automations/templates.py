@@ -19,6 +19,7 @@ CATEGORIES = {
 class Template:
     key: str
     category: str
+    icon: str  # a name in apps/core/templatetags/monitor.py ICONS
     title: str
     blurb: str
     kind: str  # action | script | deploy
@@ -46,6 +47,7 @@ TEMPLATES = [
     Template(
         "weekly-upgrade",
         "maintenance",
+        "download",
         "Weekly package upgrades",
         "Upgrade packages early every Sunday, one server at a time, stopping if one fails.",
         "action",
@@ -62,6 +64,7 @@ TEMPLATES = [
     Template(
         "daily-update-check",
         "maintenance",
+        "list-check",
         "Daily update check",
         "Each morning, list the packages waiting to be upgraded. Changes nothing.",
         "action",
@@ -71,6 +74,7 @@ TEMPLATES = [
     Template(
         "weekly-cleanup",
         "maintenance",
+        "brush",
         "Weekly cleanup",
         "Remove unused packages, clear the package cache and trim old journal logs.",
         "action",
@@ -80,6 +84,7 @@ TEMPLATES = [
     Template(
         "rolling-reboot",
         "maintenance",
+        "refresh",
         "Rolling reboot",
         "Reboot servers one at a time, two minutes apart, after an Admin approves.",
         "action",
@@ -96,6 +101,7 @@ TEMPLATES = [
     Template(
         "restart-service",
         "maintenance",
+        "power",
         "Restart a service",
         "One click to restart a systemd service, like nginx or your app.",
         "action",
@@ -105,6 +111,7 @@ TEMPLATES = [
     Template(
         "docker-prune",
         "maintenance",
+        "trash",
         "Docker cleanup",
         "Delete stopped containers and images unused for a week, so the disk doesn't fill.",
         "script",
@@ -123,6 +130,7 @@ docker system df
     Template(
         "postgres-backup",
         "backups",
+        "database",
         "PostgreSQL backup",
         "Dump a database every night to a local folder and keep 14 days of copies.",
         "script",
@@ -147,6 +155,7 @@ find "$DIR" -name "$DB-*.sql.gz" -mtime +"$KEEP_DAYS" -print -delete
     Template(
         "mysql-backup",
         "backups",
+        "database",
         "MySQL / MariaDB backup",
         "Dump a database every night, consistent without locking, and keep 14 days.",
         "script",
@@ -171,6 +180,7 @@ find "$DIR" -name "$DB-*.sql.gz" -mtime +"$KEEP_DAYS" -print -delete
     Template(
         "folder-backup",
         "backups",
+        "folder",
         "Folder backup",
         "Archive a folder (uploads, configs) every night and keep 7 days of archives.",
         "script",
@@ -196,6 +206,7 @@ find "$DIR" -name "$(basename "$SRC")-*.tar.gz" -mtime +"$KEEP_DAYS" -print -del
     Template(
         "disk-check",
         "checks",
+        "disk",
         "Disk space check",
         "Every hour, list disk usage and fail if any disk is over 90% full.",
         "script",
@@ -220,6 +231,7 @@ fi
     Template(
         "http-health",
         "checks",
+        "globe",
         "Website health check",
         "Every 15 minutes, call your URLs from the server and fail if any doesn't answer 2xx.",
         "script",
@@ -247,6 +259,7 @@ exit $failed
     Template(
         "tls-expiry",
         "checks",
+        "lock",
         "Certificate expiry check",
         "Daily, fail if a site's TLS certificate expires within 14 days.",
         "script",
@@ -275,6 +288,7 @@ exit $failed
     Template(
         "certbot-renew",
         "checks",
+        "shield",
         "Renew Let's Encrypt certificates",
         "Twice a day, let certbot renew whatever is close to expiring.",
         "script",
@@ -292,6 +306,7 @@ sudo -n certbot certificates | grep -E "Certificate Name|Expiry"
     Template(
         "deploy-node",
         "deploys",
+        "hexagon",
         "Node.js app",
         "Install with npm ci, build, then restart the app's systemd service.",
         "deploy",
@@ -310,6 +325,7 @@ sudo -n systemctl restart web   # needs a sudo rule for this exact command
     Template(
         "deploy-django",
         "deploys",
+        "code",
         "Django / Python app",
         "Update the virtualenv, migrate, collect static files and restart Gunicorn.",
         "deploy",
@@ -330,6 +346,7 @@ sudo -n systemctl restart api   # needs a sudo rule for this exact command
     Template(
         "deploy-compose",
         "deploys",
+        "box",
         "Docker Compose app",
         "Pull and rebuild the stack, start it, and drop the images it no longer uses.",
         "deploy",
@@ -349,6 +366,7 @@ docker compose ps
     Template(
         "deploy-static",
         "deploys",
+        "file",
         "Static site",
         "Build the site and publish it to the web root in one step.",
         "deploy",
@@ -367,6 +385,7 @@ rsync -a --delete dist/ /var/www/site/   # change dist/ to your build folder
     Template(
         "deploy-laravel",
         "deploys",
+        "braces",
         "Laravel / PHP app",
         "Composer install, migrate, rebuild the caches and reload PHP-FPM.",
         "deploy",

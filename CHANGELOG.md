@@ -34,6 +34,7 @@ names); upgrading gets the relay backlog fixes below.
 
 ### Added
 
+- **New automation has an icon for each template**, so they're quicker to find.
 - **Storage, CPU and memory alerts for devices.** Computers and phones alert when storage is
   90% full (critical at 97%); computers also when CPU averages 90%, or memory 95%, over half
   an hour. No agent update needed. Change the marks with `DEVICE_ALERT_*_PERCENT`.

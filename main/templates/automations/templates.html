@@ -20,9 +20,9 @@
   <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts</th><th><span class="visually-hidden">Use it</span></th></tr></thead>
   <tbody data-tpl-section>
     <tr class="ft-group"><th colspan="4" scope="rowgroup">From scratch</th></tr>
-    {% for value, label in kind_choices %}
+    {% for value, label, kind_icon in kind_choices %}
     <tr data-tpl-text="from scratch {{ label|lower }}">
-      <td class="ft-name"><a class="ft-link" href="{% url 'automations:create' %}?kind={{ value }}">{{ label }}</a><span class="ft-sub">{% if value == "action" %}Restart a service, upgrade packages, reboot, or an action of your own.{% elif value == "script" %}Bash, sh or Python that you keep here.{% else %}Pull a commit and run your deploy steps.{% endif %}</span></td>
+      <td class="ft-name"><span class="ft-who"><span class="avatar avatar-shared" aria-hidden="true">{% icon kind_icon 17 %}</span><span class="min-w-0"><a class="ft-link" href="{% url 'automations:create' %}?kind={{ value }}">{{ label }}</a><span class="ft-sub">{% if value == "action" %}Restart a service, upgrade packages, reboot, or an action of your own.{% elif value == "script" %}Bash, sh or Python that you keep here.{% else %}Pull a commit and run your deploy steps.{% endif %}</span></span></span></td>
       <td class="tpl-type"></td><td class="tpl-type"></td>
       <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td>
     </tr>
@@ -33,7 +33,7 @@
     <tr class="ft-group"><th colspan="4" scope="rowgroup">{{ label }}</th></tr>
     {% for t in items %}
     <tr data-tpl-text="{{ t.title|lower }} {{ t.blurb|lower }} {{ label|lower }}">
-      <td class="ft-name"><a class="ft-link" href="{% url 'automations:create' %}?template={{ t.key }}">{{ t.title }}</a><span class="ft-sub">{{ t.blurb }}</span></td>
+      <td class="ft-name"><span class="ft-who"><span class="avatar avatar-shared" aria-hidden="true">{% icon t.icon 17 %}</span><span class="min-w-0"><a class="ft-link" href="{% url 'automations:create' %}?template={{ t.key }}">{{ t.title }}</a><span class="ft-sub">{{ t.blurb }}</span></span></span></td>
       <td class="tpl-type">{% if t.kind == "deploy" %}Git deploy{% else %}{{ t.kind|capfirst }}{% endif %}</td>
       <td class="tpl-type">{{ t.when }}</td>
       <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td>

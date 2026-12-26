@@ -632,12 +632,17 @@ def test_page_shows_health_and_failures_first(client, admin_user):
 
 
 def test_new_opens_the_template_gallery(client, admin_user):
+    from apps.automations.models import KIND_ICONS, Kind
     from apps.automations.templates import TEMPLATES
+    from apps.core.templatetags.monitor import ICONS
 
     client.force_login(admin_user)
     page = client.get(reverse("automations:create")).content.decode()
     assert all(t.title.replace("'", "&#x27;") in page for t in TEMPLATES)
     assert "From scratch" in page
+    assert page.count('<span class="avatar avatar-shared"') == len(TEMPLATES) + len(Kind)
+    assert "Daily 03:17, 15:17" in page  # twice a day, in words
+    assert {t.icon for t in TEMPLATES} | set(KIND_ICONS.values()) <= set(ICONS)  # none blank
     page = client.get(reverse("automations:create"), {"kind": "script"}).content.decode()
     assert 'name="body"' in page and "From scratch" not in page
 
