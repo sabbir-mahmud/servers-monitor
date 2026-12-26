@@ -228,11 +228,14 @@ def test_cpu_alert_needs_sustained_load(agent):
 
 
 def test_disk_alert_hysteresis(agent):
-    agent.heartbeat(report(metrics={"disk_percent": 92.0}))
+    def disk(percent):
+        return report(metrics={"disk_percent": percent}, disks=[{"mount": "/", "percent": percent}])
+
+    agent.heartbeat(disk(92.0))
     assert Alert.objects.get(kind=AlertKind.DISK).is_open
-    agent.heartbeat(report(metrics={"disk_percent": 88.0}))  # below 90 but within 5 % band
+    agent.heartbeat(disk(88.0))  # below 90 but within 5 % band
     assert Alert.objects.get(kind=AlertKind.DISK).is_open
-    agent.heartbeat(report(metrics={"disk_percent": 80.0}))
+    agent.heartbeat(disk(80.0))
     assert not Alert.objects.get(kind=AlertKind.DISK).is_open
 
 

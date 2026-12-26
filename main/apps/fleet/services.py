@@ -1,9 +1,12 @@
 """Server lifecycle and heartbeat ingestion. Views and the agent API call these; they hold
 the multi-model writes so every path gets the same transaction and audit behaviour."""
 
+import hashlib
+import json
 import logging
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -73,9 +76,105 @@ def delete_server(server: Server) -> None:
     server.delete()
 
 
+def _merge_facts(server: Server, report: dict, now) -> tuple[list[dict], int]:
+    """Fold agent 2.5's facts into the server (not saved here). A report without the slow
+    ones keeps the last. Returns what's new and worth an alert: (ports, sign-in addresses)."""
+    facts, slow = dict(report.get("health") or {}), report.get("slow")
+    old = server.health_facts or {}
+    features = (report.get("capabilities") or {}).get("features") or []
+    if slow is None and "health" in features:
+        facts.update({k: old[k] for k in ("updates", "smart") if k in old})
+    elif slow:
+        facts.update({k: slow[k] for k in ("updates", "smart") if slow.get(k)})
+    if (facts.get("updates") or {}).get("security"):
+        facts["security_since"] = old.get("security_since") or now.isoformat()
+    server.health_facts = facts
+
+    if "security" not in features:
+        server.security_facts = {}  # turned off there: what we had is no longer true
+        return [], 0
+    found = (slow or {}).get("security")
+    if not found:
+        return [], 0
+    known = (server.security_facts or {}).get("known_ports")
+    open_now = [p for p in found["ports"] or [] if p["public"] and p["proto"] == "tcp"]
+    new_ports = [p for p in open_now if known is not None and p["port"] not in known]
+    server.security_facts = {
+        "ports": found["ports"], "failed": found["failed"], "firewall": found["firewall"],
+        # Ports ever seen open: one that closes and opens again isn't news.
+        "known_ports": sorted({*(known or []), *(p["port"] for p in open_now)})[-1000:],
+    }  # fmt: skip
+    new_addresses = _store_logins(server, found["logins"], now)
+    return (new_ports if server.alert_new_ports else [],
+            new_addresses if server.alert_new_logins else 0)  # fmt: skip
+
+
+def _store_logins(server: Server, logins: list[dict], now) -> int:
+    """Keep the sign-ins not stored yet. Returns how many addresses signed in for the first
+    time (none on the first report: everything would be new)."""
+    from .models import ServerLogin
+
+    oldest = now - timedelta(days=settings.SERVER_LOGIN_DAYS)
+    rows = []
+    for x in logins:
+        at = datetime.fromtimestamp(x["at"], UTC)
+        if oldest < at <= now + timedelta(hours=1):
+            rows.append(ServerLogin(server=server, at=at, user=x["user"], address=x["address"],
+                                    method=x["method"]))  # fmt: skip
+    known = set(server.logins.values_list("address", flat=True).distinct())
+    ServerLogin.objects.bulk_create(rows, ignore_conflicts=True)
+    return len({r.address for r in rows} - known) if known else 0
+
+
+def prune_logins() -> int:
+    from .models import ServerLogin
+
+    cutoff = timezone.now() - timedelta(days=settings.SERVER_LOGIN_DAYS)
+    return ServerLogin.objects.filter(at__lt=cutoff).delete()[0]
+
+
+def log_rule_specs(server: Server) -> tuple[list[dict], str]:
+    """The patterns this agent should count, and their revision (it echoes that back)."""
+    specs = [{"id": str(r.pk), "log": r.log, "text": r.text, "minutes": r.minutes}
+             for r in server.log_rules.all() if r.log in server.log_names]  # fmt: skip
+    if not specs:
+        return [], ""
+    return specs, hashlib.sha256(json.dumps(specs, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def receive_log_counts(server: Server, results) -> None:
+    rules = {str(r.pk): r for r in server.log_rules.all()}
+    counts = {}
+    for x in results[: 2 * len(rules)] if isinstance(results, list) else []:
+        rule = rules.get(str(x.get("id"))) if isinstance(x, dict) else None
+        count = x.get("count") if rule else None
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            continue
+        counts[str(rule.pk)] = rule.last_count = min(count, 2_000_000_000)
+        rule.last_sample = str(x.get("sample") or "")[:200]
+        rule.save(update_fields=["last_count", "last_sample"])
+    alert_services.evaluate_log_rules(server, list(rules.values()), counts)
+
+
+def _restarted_at(server: Server, uptime, now):
+    """When it booted, if that's after its last report; None if it's the same boot."""
+    if uptime is None or server.uptime_seconds is None or server.last_seen_at is None:
+        return None
+    booted_at = now - timedelta(seconds=uptime)
+    # Uptime going back is certain. After a long silence it may have grown past the old
+    # value again, so compare boot times too, loosely: a report can wait in the relay.
+    slack = timedelta(seconds=max(600, 3 * server.report_interval))
+    if uptime < server.uptime_seconds - 10:
+        return booted_at
+    was_booted_at = server.last_seen_at - timedelta(seconds=server.uptime_seconds)
+    return booted_at if booted_at > was_booted_at + slack else None
+
+
 def ingest_report(server: Server, report: dict, remote_addr: str | None = None) -> None:
     """Store one validated heartbeat: snapshot on the server row, a sample, alert rules."""
     now = timezone.now()
+    news = _merge_facts(server, report, now)
+    booted_at = _restarted_at(server, report.get("uptime_seconds"), now)
     with transaction.atomic():
         for field in (
             "hostname",
@@ -123,6 +222,8 @@ def ingest_report(server: Server, report: dict, remote_addr: str | None = None) 
                 "remote_addr",
                 "last_seen_at",
                 "last_health",
+                "health_facts",
+                "security_facts",
             ]
         )
         MetricSample.objects.create(
@@ -137,6 +238,9 @@ def ingest_report(server: Server, report: dict, remote_addr: str | None = None) 
         )
         if server.is_enabled:
             alert_services.evaluate_report(server, back_online=was == Health.OFFLINE)
+            if booted_at is not None:
+                alert_services.server_restarted(server, booted_at)
+            alert_services.security_news(server, *news)
 
 
 def prune_samples(batch_size: int = 5000) -> int:
@@ -163,53 +267,56 @@ CHART_RANGES = {
     "90d": timedelta(days=90),
 }
 CHART_POINTS = 120
+CHART_FIELDS = ("cpu", "memory", "disk", "load", "net_in", "net_out")
 RAW_UP_TO = timedelta(hours=24)  # longer ranges read hourly rollups
 
 
 def _chart_rows(server: Server, start, span):
-    """(time, cpu, memory, disk) rows: raw samples up to 24 h; beyond that, hourly rollups
+    """(time, *CHART_FIELDS) rows: raw samples up to 24 h; beyond that, hourly rollups
     plus raw samples for the hours not rolled up yet (the current one, a fresh install)."""
     from .models import MetricRollup
 
     samples = MetricSample.objects.filter(server=server).order_by("recorded_at")
-    fields = ("recorded_at", "cpu_percent", "memory_percent", "disk_percent")
+    fields = ("recorded_at", "cpu_percent", "memory_percent", "disk_percent", "load_1",
+              "net_rx_bps", "net_tx_bps")  # fmt: skip
     if span <= RAW_UP_TO:
         return list(samples.filter(recorded_at__gte=start).values_list(*fields))
     hourly = list(
         MetricRollup.objects.filter(server=server, hour__gte=start)
         .order_by("hour")
-        .values_list("hour", "cpu_avg", "memory_avg", "disk_avg")
+        .values_list(
+            "hour", "cpu_avg", "memory_avg", "disk_avg", "load_avg", "net_rx_avg", "net_tx_avg"
+        )
     )
     raw_from = hourly[-1][0] + timedelta(hours=1) if hourly else start
     half = timedelta(minutes=30)  # plot an hour's average at its middle
-    return [(h + half, c, m, d) for h, c, m, d in hourly] + list(
+    return [(hour + half, *values) for hour, *values in hourly] + list(
         samples.filter(recorded_at__gte=raw_from).values_list(*fields)
     )
 
 
 def chart_series(server: Server, range_key: str) -> dict:
-    """Bucket-averaged CPU/memory/disk for the range, at most CHART_POINTS per series."""
+    """Bucket-averaged CHART_FIELDS for the range, at most CHART_POINTS per series."""
     span = CHART_RANGES.get(range_key, CHART_RANGES["1h"])
     end = timezone.now()
     start = end - span
     bucket = span.total_seconds() / CHART_POINTS
     buckets: dict[int, list] = {}
     rows = _chart_rows(server, start, span)  # oldest first
-    for ts, cpu, mem, disk in rows:
+    for ts, *values in rows:
         idx = min(int((ts - start).total_seconds() // bucket), CHART_POINTS - 1)
-        acc = buckets.setdefault(idx, [ts, 0.0, 0.0, 0.0, 0])
+        acc = buckets.setdefault(idx, [ts, [[] for _ in CHART_FIELDS]])
         acc[0] = ts
-        acc[1] += cpu
-        acc[2] += mem
-        acc[3] += disk
-        acc[4] += 1
-    series = {"cpu": [], "memory": [], "disk": []}
+        for seen, value in zip(acc[1], values, strict=True):
+            if value is not None:  # load and network can be missing (first report, old hours)
+                seen.append(value)
+    series = {name: [] for name in CHART_FIELDS}
     for idx in sorted(buckets):
-        ts, cpu, mem, disk, n = buckets[idx]
-        epoch = int(ts.timestamp())
-        series["cpu"].append([epoch, round(cpu / n, 1)])
-        series["memory"].append([epoch, round(mem / n, 1)])
-        series["disk"].append([epoch, round(disk / n, 1)])
+        ts, columns = buckets[idx]
+        for name, seen in zip(CHART_FIELDS, columns, strict=True):
+            if seen:
+                digits = 2 if name == "load" else 1
+                series[name].append([int(ts.timestamp()), round(sum(seen) / len(seen), digits)])
     # When recording began partway through the range (a new server, or the relay was off),
     # say so: otherwise a mostly empty chart looks like lost data.
     # The first raw row, not the first bucket: a bucket is stamped with its last sample.
@@ -218,6 +325,10 @@ def chart_series(server: Server, range_key: str) -> dict:
         "start": int(start.timestamp()),
         "end": int(end.timestamp()),
         "data_from": data_from,
+        # The top of each chart that isn't a percentage. Load has its cores as a floor, so
+        # a quiet server's line stays low; in and out share a scale to compare them.
+        "load_max": max([server.cpu_count or 1, *(v for _, v in series["load"])]),
+        "net_max": max([1024, *(v for k in ("net_in", "net_out") for _, v in series[k])]),
         **series,
     }
 

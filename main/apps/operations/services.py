@@ -26,11 +26,28 @@ def _relay():
 
 logger = logging.getLogger(__name__)
 
-BUILTIN_ACTIONS = {"tail_log", "tail_follow", "restart_service", "shell", "_upgrade", "_task",
+BUILTIN_ACTIONS = {"log_search", "restart_container", "tail_log", "tail_follow", "restart_service", "shell", "_upgrade", "_task",
                    "_deploy"}  # fmt: skip
 UPGRADE_SECONDS = 1200  # download, verify, reinstall, restart, test heartbeat
 FOLLOW_SECONDS = 600  # the agent's own maximum too
 JOURNAL_PREFIX = "journal:"  # tail_follow of a systemd service's journal instead of a file
+CONTAINER_PREFIX = "container:"  # a container's log, on servers that allow it
+
+
+def _log_source(name: str) -> dict:
+    """{"source", "name"} from a log menu's value: "app", "journal:nginx", "container:web"."""
+    for source, prefix in (("journal", JOURNAL_PREFIX), ("container", CONTAINER_PREFIX)):
+        if name.startswith(prefix):
+            return {"source": source, "name": name.removeprefix(prefix)}
+    return {"source": "log", "name": name}
+
+
+def log_value(args: dict) -> str:
+    """The other way round, to edit what was saved."""
+    prefix = {"journal": JOURNAL_PREFIX, "container": CONTAINER_PREFIX}.get(args.get("source"), "")
+    return prefix + (args.get("name") or "")
+
+
 MAX_TAIL_LINES = 2000
 MAX_SHELL_LENGTH = 4000
 MAX_SCRIPT_LENGTH = 20000  # a saved script, wrapped for its interpreter
@@ -60,13 +77,24 @@ def clean_args(action: str, raw: dict) -> dict:
         line_filter = str(raw.get("filter") or "").strip()
         if len(line_filter) > 200:
             raise JobError("The filter is limited to 200 characters.")
-        journal = name.startswith(JOURNAL_PREFIX)
-        return {"source": "journal" if journal else "log",
-                "name": name.removeprefix(JOURNAL_PREFIX), "filter": line_filter,
-                "seconds": FOLLOW_SECONDS}  # fmt: skip
+        return {**_log_source(name), "filter": line_filter, "seconds": FOLLOW_SECONDS}
+    if action == "log_search":
+        name, query = str(raw.get("name", "")).strip(), str(raw.get("filter") or "").strip()
+        if not name:
+            raise JobError("Choose a log.")
+        if not query:
+            raise JobError("Type what to search for.")
+        if len(query) > 200:
+            raise JobError("A search is limited to 200 characters.")
+        return {**_log_source(name), "query": query}
+    if action == "restart_container":
+        name = str(raw.get("name", "")).strip()
+        if not name:
+            raise JobError("Choose a container.")
+        return {"name": name}
     if action == "tail_log":
         if str(raw.get("name", "")).startswith(JOURNAL_PREFIX):
-            raise JobError("Service journals can only be followed: press Follow.")
+            raise JobError("Service journals can only be followed or searched.")
         try:
             lines = int(raw.get("lines") or 200)
         except TypeError, ValueError:
@@ -74,7 +102,10 @@ def clean_args(action: str, raw: dict) -> dict:
         name = str(raw.get("name", "")).strip()
         if not name:
             raise JobError("Choose a log.")
-        return {"name": name, "lines": max(1, min(lines, MAX_TAIL_LINES))}
+        lines = max(1, min(lines, MAX_TAIL_LINES))
+        if name.startswith(CONTAINER_PREFIX):
+            return {**_log_source(name), "lines": lines}
+        return {"name": name, "lines": lines}
     if action == "restart_service":
         name = str(raw.get("name", "")).strip()
         if not name:
@@ -137,6 +168,20 @@ def reason_unavailable(server, action: str, args: dict) -> str | None:
         if task != "reboot" and not server.package_manager:
             return "no supported package manager on the server"
         return None
+    if action == "restart_container" or args.get("source") == "container":
+        if not server.can_control_containers:
+            return "container control is off on the server (sudo smctl docker control on)"
+        if args.get("name") not in server.container_names:
+            return f"no container named {args.get('name')!r}"
+        return None
+    if action == "log_search":
+        if not server.can_search_logs:
+            return "agent too old to search logs (upgrade it)"
+        if args.get("source") == "journal":
+            ok = args.get("name") in server.journal_services
+            return None if ok else f"no systemd service {args.get('name')!r}"
+        ok = args.get("name") in server.log_names
+        return None if ok else f"no log named {args.get('name')!r}"
     if action == "tail_log":
         return (
             None if args.get("name") in server.log_names else f"no log named {args.get('name')!r}"
@@ -183,7 +228,9 @@ def _timeout_for(server, action: str, args: dict | None = None) -> int:
     if action == "_deploy":
         app = server.app((args or {}).get("app", "")) or {}
         return int(app.get("timeout") or 1800)
-    return 60 if action in ("tail_log", "restart_service") else 300
+    if action == "restart_container":
+        return 150
+    return 60 if action in ("tail_log", "log_search", "restart_service") else 300
 
 
 def create_job(

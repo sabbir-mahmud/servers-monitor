@@ -258,8 +258,8 @@ def _tone(value, warn=70, crit=90):
 
 
 @register.simple_tag
-def meter(value, label=""):
-    """A percentage bar. The number is always printed, so the colour is never the only cue."""
+def meter(value, label="", limit=90):
+    """A percentage bar, red from `limit`. The number is always printed, so the colour is never the only cue."""
     if value is None:
         return mark_safe('<span class="empty-val">—</span>')
     v = max(0.0, min(100.0, float(value)))
@@ -270,7 +270,7 @@ def meter(value, label=""):
         '</div></div><span class="meter-value">{v}%</span></div>',
         v=f"{v:.0f}",
         w=f"{v:.1f}",
-        tone=_tone(v),
+        tone=_tone(v, warn=min(70, limit), crit=limit),
         label=label,
     )
 
@@ -393,6 +393,11 @@ SPARK_W, SPARK_H = 600, 120
 
 
 def _fmt(value: float, unit: str) -> str:
+    if unit == "B/s":
+        number, _, name = bps(value).partition(" ")
+        return f"{float(number):.0f} {name}" if float(number) >= 10 else f"{number} {name}"
+    if unit == "load":
+        return f"{value:.2f}"
     return f"{value:.0f}{unit}" if unit == "%" else f"{value:,.0f} {unit}"
 
 

@@ -86,12 +86,16 @@ function bindSparks(root) {
       cursor.style.left = x + "px";
       tip.style.left = Math.min(Math.max(x, 50), rect.width - 50) + "px";
       const unit = fig.dataset.unit || "%";
-      const value = unit === "%" ? best[1].toFixed(1) + "%" : Math.round(best[1]).toLocaleString() + " " + unit;
+      const value = unit === "%" ? best[1].toFixed(1) + "%" : unit === "load" ? best[1].toFixed(2) : unit === "B/s" ? rate(best[1]) : Math.round(best[1]).toLocaleString() + " " + unit;
       tip.textContent = new Date(best[0] * 1000).toLocaleString() + " · " + value;
       cursor.hidden = tip.hidden = false;
     });
     plot.addEventListener("mouseleave", () => { cursor.hidden = tip.hidden = true; });
   });
+}
+function rate(v) {
+  for (const unit of ["B/s", "KB/s", "MB/s"]) { if (v < 1024) return v.toFixed(unit === "B/s" ? 0 : 1) + " " + unit; v /= 1024; }
+  return v.toFixed(1) + " GB/s";
 }
 document.addEventListener("DOMContentLoaded", () => bindSparks(document));
 document.addEventListener("htmx:afterSwap", (e) => bindSparks(e.target));
@@ -105,7 +109,7 @@ document.addEventListener("change", (e) => {
   }
 });
 function toggleArgs(action) {
-  const show = { tail_log: ["name", "lines"], tail_follow: ["name", "filter"], restart_service: ["name"], shell: ["command"] }[action] || [];
+  const show = { tail_log: ["name", "lines"], tail_follow: ["name", "filter"], log_search: ["name", "filter"], restart_service: ["name"], restart_container: ["name"], shell: ["command"] }[action] || [];
   ["name", "lines", "filter", "command"].forEach((f) => {
     const row = document.querySelector(`[data-arg="${f}"]`);
     if (row) row.hidden = !show.includes(f);

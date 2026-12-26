@@ -496,7 +496,8 @@ details.run > .run-body { padding: 0 1.15rem 1.15rem; }
 .spark figcaption { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; align-items: baseline; margin-bottom: .85rem; }
 .spark-title { font-weight: 650; font-size: .9rem; }
 .spark-stats { display: flex; gap: 1rem; margin: 0; font-size: .78rem; }
-.spark-stats div { display: flex; gap: .3rem; }
+.spark-stats div { display: flex; gap: .3rem; white-space: nowrap; }
+@media (min-width: 992px) { #charts .spark figcaption { flex-direction: column; gap: .3rem; } #charts .spark-stats { flex-wrap: wrap; gap: 0 .5rem; } #charts .spark-stats div { gap: .2rem; } } /* three across: titles line up */
 .spark-stats dt { font-weight: 500; color: var(--muted); }
 .spark-stats dd { margin: 0; font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; }
 .spark-plot { position: relative; height: 128px; }
@@ -1043,6 +1044,7 @@ fieldset[disabled] .platform-card { cursor: default; opacity: .7; }
 .ft-link:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 8px; }
 .ftable td a:not(.ft-link) { position: relative; z-index: 1; }
 .ft-sub { display: block; font-size: .82rem; color: var(--ink-2); }
+.ft-sub.text-critical { color: var(--critical-ink); }
 .ft-devices { font-size: .9rem; }
 .ft-devices a:not(.ft-action) { color: var(--ink); }
 .ft-devices a:hover { color: var(--accent-ink); text-decoration: underline; }
@@ -1168,6 +1170,10 @@ form:not(.card) > .set-row:last-child:not(details *) { border-bottom: 1px solid 
   .ftable .sd-act { width: auto; order: 2; justify-self: end; }
   .ftable .sd-text { order: 1; }
   .sd-actions .sd-act { order: 0; }
+  :is(#services, #containers) .sd-act { grid-column: 2; }
+  #logs .sd-act { order: 0; }
+  #security .table.ftable .ft-seen { order: 1; justify-self: start; text-align: left; }
+  #logs .sd-text { grid-column: 1 / -1; }
   :is(#activity, #apps) .table.ftable .ft-seen { order: 1; justify-self: start; text-align: left; }
   #activity .ftable .ft-go { display: none !important; }
   .sd-disks .sd-meter { width: auto; order: 2; grid-column: 1 / -1; }

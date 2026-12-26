@@ -108,6 +108,10 @@ All commands except `--help` need `sudo`.
 | `smctl shell on\|off` | Allow or forbid free-form shell from the dashboard (also what script automations run through). |
 | `smctl tasks on\|off [TASK…]` / `smctl tasks list` | Turn server tasks (`updates`, `upgrade`, `cleanup`, `reboot`) on or off; no names means all. |
 | `smctl docker enable\|disable` | Let the agent see Docker containers. **The docker group is root-equivalent.** |
+| `smctl docker control on\|off` | Let the dashboard read container logs and restart containers. Needs `docker enable` first; off by default. |
+| `smctl health on\|off` | Every hour, as root: check drive health (S.M.A.R.T.) and refresh the package lists. Read-only otherwise. |
+| `smctl security on\|off` | Every hour, as root: open ports, SSH sign-ins of the last day and the firewall's state, for Owners and Admins. |
+| `smctl storage set\|test\|list\|put\|get\|latest\|off` | S3-compatible storage for backups. The keys stay on this server. |
 | `smctl probes on\|off` | Let the dashboard run HTTP/TCP uptime checks from this server (off by default). |
 | `smctl connect` | Install new relay credentials after a rotation (pasted at a hidden prompt). |
 | `smctl edit` | Edit `agent.toml` in `$EDITOR`, validated before saving. |
@@ -133,6 +137,49 @@ you set `[agent] inventory = false`:
 
 The dashboard shows them on the server page and alerts when a running container stops, or a
 sensor reaches its high (warning) or critical mark. A heartbeat stays under 32 KB.
+
+Since 2.5 each report also has swap use, disk speed, each disk's file (inode) use and every
+**failed systemd service**, declared or not. Once an hour, or when they change, it adds the
+packages waiting to be updated, with security updates counted separately on apt, dnf, yum
+and zypper.
+
+### Health and security checks that need root
+
+The agent runs as an ordinary user, so it can't read drive health or refresh package lists.
+Two switches, both off by default, let a small root job do that every hour
+(`server-monitor-collect.timer`):
+
+```bash
+sudo smctl health on      # drive health and fresh package lists (install smartmontools too)
+sudo smctl security on    # open ports, SSH sign-ins, firewall
+```
+
+The job runs fixed commands and takes no input from the dashboard. It writes one file to
+`/var/lib/server-monitor-health`, which the agent can read but not change. Sleeping disks
+aren't woken. Virtual servers usually have no drive health to show, and the page says so.
+Without `health on`, updates come from the lists already on the server (apt, apk and pacman).
+
+`security on` sends **who signed in over SSH and from which address**. Tell the people who
+use the server. Only Owners and Admins see it, for 30 days (`SERVER_LOGIN_DAYS`). Alerts for
+a new open port or a sign-in from a new address are off until you turn them on under
+*Edit → Alert limits*, and never name the person or address.
+
+## Backups off the server
+
+The PostgreSQL, MySQL and folder backup templates can also upload each backup to
+S3-compatible storage (Amazon S3, Cloudflare R2, Backblaze B2, MinIO):
+
+1. `sudo smctl storage set` asks for the endpoint, bucket and keys, writes and reads a test
+   file, and saves them in `/etc/server-monitor-agent/storage.json`. **They never reach the
+   dashboard or Redis.** The agent's user can read them, so use a key limited to this bucket.
+2. In the template's script set `OFFSITE="yes"`. A failed upload makes the run fail, even
+   though the local copy worked.
+3. To hear about a night that didn't run at all, create a Heartbeat monitor and put its name
+   in `HEARTBEAT`.
+
+**PostgreSQL restore** is a template too: it downloads a backup, checks its checksum and
+restores it into a **new** database, so the live one isn't touched. Old copies in the storage
+aren't deleted by NexGuard: set a lifecycle rule on the bucket. One upload holds up to 5 GB.
 
 ## Cron jobs and backups (Heartbeat monitors)
 
@@ -192,6 +239,18 @@ rotation. The list also offers the **journals of declared systemd services**
 (`journalctl -u … -f`), for which the `server-monitor` user needs to read the journal: on
 Debian/Ubuntu it's in `adm` already; elsewhere add it to `systemd-journal`. Following costs
 about one relay command every 3 seconds while it runs. Needs agent 2.2 or later.
+
+## Searching logs, and alerts on log lines
+
+**Search** finds the newest lines containing a text, in any case, in a declared log, a
+declared service's journal or a container's log. The search runs on the server and only the
+matches come back: at most 200 lines, for at most 30 seconds, newest first. For several
+servers at once, use *Automations → Run once → Search log*.
+
+**Alerts on log lines** (Admins) open when a text appears too often, for example `ERROR` 20
+times in 5 minutes. The agent counts and sends the number and the last matching line, which
+only people who can read the log see. The alert itself has just your text and the number.
+Both need agent 2.5.
 
 ## Deploy actions that need root
 
@@ -337,4 +396,6 @@ Start with `sudo smctl doctor`. It names the problem and the fix. Common ones:
 | Following a journal shows nothing | The agent user can't read the journal: `sudo usermod -aG systemd-journal server-monitor && sudo smctl restart`. |
 | A monitor says "probes are off on this server" | Run `sudo smctl probes on` on that server; it starts checking within one heartbeat. |
 | No containers on the server page | cgroup v1 hosts aren't read; containers appear with `sudo smctl docker enable`. |
+| No drive health | Run `sudo smctl health on` and install `smartmontools`. Virtual disks usually don't report any. |
+| Health facts look old | `systemctl status server-monitor-collect.timer`; `sudo smctl doctor` warns about it too. |
 | Restart button fails | Run `sudo smctl sync` to rewrite the sudo rules, then `sudo smctl doctor`. |

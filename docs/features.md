@@ -67,7 +67,12 @@ See [security.md](security.md#accounts-and-the-web-ui) and
 - **Disk forecasts:** "disk fills in ~6 days", per mount.
 - **Server page:** ring gauges; services with state and version (systemd, Docker, pm2,
   process, HTTP); containers; top processes; temperatures and GPUs; disks; charts from 1
-  hour to 90 days.
+  hour to 90 days for CPU, memory, disk, load and network.
+- **Health:** pending and security updates, failed systemd services, swap, disk speed, file
+  (inode) limits and drive health (S.M.A.R.T.).
+- **Security view** (Owner and Admin, opt-in per server): open ports, SSH sign-ins and the
+  firewall's state.
+- **Alert limits per server** for CPU, memory and disk.
 - **Long-term history:** rolled up, so charts stay fast after raw samples are pruned.
 - **Agent:** one Python file plus `psutil`, run by systemd as an unprivileged user.
   - **Verified install:** one command, every file checked against checksums from your
@@ -89,14 +94,16 @@ See [agent.md](agent.md).
   - **What:** an action or server task, a saved Bash, sh or Python script, or a git deploy.
   - **Starts:** by hand, on a cron schedule or on a git push, each optionally after an
     Admin's approval.
-  - **Templates:** 17 ready-made ones, such as package upgrades, database backups,
+  - **Templates:** 19 ready-made ones, such as package upgrades, database backups,
     certificate renewal and deploy steps for common stacks.
 - **Git deploys:** signed webhooks from GitHub, GitLab, Gitea/Forgejo and Bitbucket. Each
   server opts in per app, and an earlier commit can be redeployed to roll back.
 - **Server tasks:** check for updates, upgrade packages, clean up and reboot, opted in per
   server.
-- **Service control:** restart services; tail or **follow logs live** (files and systemd
-  journals).
+- **Service control:** restart services and containers; tail, **search** or **follow logs
+  live** (files, systemd journals and containers).
+- **Off-site backups:** the database and folder templates upload to S3-compatible storage,
+  and a restore template brings one back into a new database.
 - **Optional shell:** audited.
 - **SSH terminal in the browser** (Owner and Admin): type the user, IP and port, sign in
   with a password or private key, and get a full interactive terminal (`top`, `vim`,
@@ -127,8 +134,10 @@ See [architecture.md](architecture.md#application-health-checks).
 
 ## Alerts and notifications
 
-- **Alerts:** server offline, high CPU, high memory, disk filling up, disk will fill up
-  (forecast), service down, container stopped, running hot, application down, certificate
+- **Alerts:** server offline, restarted unexpectedly, high CPU, high memory, each disk filling
+  up or running out of files, disk will fill up (forecast), drive failing, security updates
+  waiting, service down or failed, container stopped or restarting over and over, a log line
+  appearing too often, new open port, SSH sign-in from a new address, running hot, application down, certificate
   expiring, domain expiring.
 - **Device alerts:** not reporting (after `DEVICE_OFFLINE_ALERT_HOURS`, 4 by default),
   battery low and not charging (15 %, critical at 5 %), storage almost full (90 %, critical
@@ -344,7 +353,7 @@ schedules and pause are the core of this market, and we have none of them.
 | Checks from several places with a quorum | ✓ | ? | ? | – | ? |
 | **JSON query, WebSocket checks** | ✗ | ✓ | ? | – | ? |
 | Server metrics, containers, GPU, temperature | ✓ | – | ✓ | ◐ containers | ? |
-| **Disk health (S.M.A.R.T.), disk I/O** | ✗ | – | ✓ | – | ? |
+| Disk health (S.M.A.R.T.), disk I/O | ✓ | – | ✓ | – | ? |
 | Disk-full forecast | ✓ | – | ? | – | ? |
 | Public status pages | – | ✓ | – | – | ✓ |
 | Notification services | ◐ 11 | ✓ 90+ | ✓ many | ◐ | ✓ |
@@ -352,7 +361,7 @@ schedules and pause are the core of this market, and we have none of them.
 | Roll back a deploy | ✓ | – | – | ✓ | – |
 | **Preview deploy per pull request** | ✗ | – | – | ✓ | – |
 | **One-click apps and databases** | ✗ | – | – | ✓ 700+ | – |
-| **Kept, searchable logs** | ✗ live only | – | – | ◐ live | ✓ |
+| **Kept, searchable logs** | ◐ searched on the server, not kept | – | – | ◐ live | ✓ |
 | **On-call and escalation** | ✗ | – | – | – | ✓ |
 | **MCP server for AI assistants** | ✗ | ? | ? | ✓ | ✓ |
 | No inbound ports on servers | ✓ | – | ? | ? | – |
@@ -361,7 +370,7 @@ schedules and pause are the core of this market, and we have none of them.
 deployments.
 
 **Verdict:** the strongest of the three roles. One tool covers what usually takes Uptime
-Kuma, Beszel and a deploy tool. The gaps are depth: logs, more check types and previews.
+Kuma, Beszel and a deploy tool. The gaps are depth: more check types and previews.
 
 ### Company: staff devices and teams
 
@@ -397,7 +406,8 @@ child's laptop with a different label. Fleet basics (inventory, policies, patche
 
 ## Missing features
 
-The [v4 plan](planning/plan-v4-roles-and-broker.md) puts these into phases.
+The [v4 plan](planning/plan-v4-roles-and-broker.md) puts these into phases, and the
+[servers plan](planning/plan-servers.md), now built, covered D2, D4, D7 and D12 to D21.
 IDs are stable, so other documents can refer to them. **Priority:** P0 fix first, P1
 expected by this market, P2 strong addition, P3 later. **Size:** S small, M medium, L large.
 
@@ -436,16 +446,26 @@ expected by this market, P2 strong addition, P3 later. **Size:** S small, M medi
 | ID | Feature | Priority | Size | Notes |
 |---|---|:-:|:-:|---|
 | D1 | Mute and maintenance windows for solo accounts | – | S | **Done** |
-| D2 | Log search and pattern alerts | P1 | L | Keep chosen logs for a set time. Needs storage limits |
+| D2 | Log search and pattern alerts | – | L | **Done:** searched on the server; logs aren't stored in the dashboard |
 | D3 | JSON query and WebSocket checks | P1 | S | Fits the existing monitor kinds |
-| D4 | Disk health (S.M.A.R.T.), disk I/O and swap | P1 | M | Agent change |
+| D4 | Disk health (S.M.A.R.T.), disk I/O and swap | – | M | **Done:** drive health needs `smctl health on` |
 | D5 | API to create monitors, servers and automations | – | M | **Dropped:** the REST API was removed; everything goes through the broker |
 | D6 | MCP server | – | M | **Dropped** with D5 |
-| D7 | Off-site backups for your databases (S3) | P2 | M | The backup templates only write to a local folder |
+| D7 | Off-site backups for your databases (S3) | – | M | **Done:** backup and restore templates |
 | D8 | Preview deploy per pull request | P2 | L | Needs routing and HTTPS per preview |
 | D9 | Status page: own domain, subscribers | – | M | **Dropped:** status pages were removed |
 | D10 | Anomaly alerts | P2 | M | "CPU is twice its usual for this hour", from stored history |
 | D11 | One-click apps and databases | P3 | L | Dokploy and Coolify's ground |
+| D12 | A disk alert for each disk | – | S | **Done** |
+| D13 | Alert limits per server | – | M | **Done** |
+| D14 | Faster offline alerts | – | S | **Done:** about 6 minutes by default |
+| D15 | Load and network history | – | S | **Done** |
+| D16 | Unexpected restart alert | – | M | **Done** |
+| D17 | Pending and security updates per server | – | M | **Done** |
+| D18 | Inode (file count) use and alert | – | S | **Done** |
+| D19 | Failed systemd services | – | S | **Done** |
+| D20 | Container logs and restart | – | M | **Done:** needs `smctl docker control on` |
+| D21 | Security view: open ports, SSH sign-ins, firewall | – | M | **Done:** needs `smctl security on` |
 
 ### Company
 

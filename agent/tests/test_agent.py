@@ -177,7 +177,9 @@ def test_agent_code_runs_on_python_311():
 
 
 def test_report_shape_matches_main_schema(cfg):
-    report = sma.Collector(cfg).report()
+    collector = sma.Collector(cfg)
+    collector._refresh_in_background = lambda: None
+    report = collector.report()
     json.dumps(report)
     assert set(report) == {
         "agent_version",
@@ -187,6 +189,7 @@ def test_report_shape_matches_main_schema(cfg):
         "services",
         "capabilities",
         "inventory",
+        "health",
     }
     assert report["capabilities"]["logs"] == ["app"]
     assert 0 <= report["metrics"]["memory_percent"] <= 100

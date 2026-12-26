@@ -40,7 +40,8 @@ def build_hourly(now=None) -> int:
             .values("h")
             .annotate(n=Count("id"), cpu_avg=Avg("cpu_percent"), cpu_max=Max("cpu_percent"),
                       memory_avg=Avg("memory_percent"), memory_max=Max("memory_percent"),
-                      disk_avg=Avg("disk_percent"), disk_max=Max("disk_percent"), load_avg=Avg("load_1"))
+                      disk_avg=Avg("disk_percent"), disk_max=Max("disk_percent"), load_avg=Avg("load_1"),
+                      net_rx_avg=Avg("net_rx_bps"), net_tx_avg=Avg("net_tx_bps"))
             .order_by("h")
         )  # fmt: skip
         just_ended = end - timedelta(hours=1)
@@ -50,6 +51,7 @@ def build_hourly(now=None) -> int:
             MetricRollup(server=server, hour=r["h"], samples=r["n"], cpu_avg=r["cpu_avg"],
                          cpu_max=r["cpu_max"], memory_avg=r["memory_avg"], memory_max=r["memory_max"],
                          disk_avg=r["disk_avg"], disk_max=r["disk_max"], load_avg=r["load_avg"],
+                         net_rx_avg=r["net_rx_avg"], net_tx_avg=r["net_tx_avg"],
                          disks=mounts if r["h"] == just_ended else {})
             for r in rows
         ]  # fmt: skip

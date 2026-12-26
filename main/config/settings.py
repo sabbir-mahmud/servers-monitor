@@ -304,7 +304,8 @@ AGENT_DIST_DIR = Path(config("AGENT_DIST_DIR", default=str(BASE_DIR.parent / "ag
 SITE_NAME = config("SITE_NAME", default="NexGuard")
 # A server is "late" after this many missed intervals and "offline" after OFFLINE many.
 MONITOR_LATE_AFTER_INTERVALS = config("MONITOR_LATE_AFTER_INTERVALS", default=2, cast=int)
-MONITOR_OFFLINE_AFTER_INTERVALS = config("MONITOR_OFFLINE_AFTER_INTERVALS", default=6, cast=int)
+# 0: automatic, 3 missed intervals but at least 3 minutes, and never more than 6 intervals.
+MONITOR_OFFLINE_AFTER_INTERVALS = config("MONITOR_OFFLINE_AFTER_INTERVALS", default=0, cast=int)
 # Network jitter allowance added on top of the interval maths.
 MONITOR_GRACE_SECONDS = config("MONITOR_GRACE_SECONDS", default=10, cast=int)
 MONITOR_METRIC_RETENTION_DAYS = config("MONITOR_METRIC_RETENTION_DAYS", default=14, cast=int)
@@ -365,6 +366,10 @@ MONITOR_SWEEP_SECONDS = 15  # offline detection + command expiry, run by the rel
 ALERT_CPU_PERCENT = config("ALERT_CPU_PERCENT", default=90, cast=float)
 ALERT_MEMORY_PERCENT = config("ALERT_MEMORY_PERCENT", default=90, cast=float)
 ALERT_DISK_PERCENT = config("ALERT_DISK_PERCENT", default=90, cast=float)
+# Security updates may wait this long before they alert.
+ALERT_SECURITY_UPDATE_DAYS = config("ALERT_SECURITY_UPDATE_DAYS", default=7, cast=int)
+# SSH sign-ins of servers that report them (`smctl security on`): days kept.
+SERVER_LOGIN_DAYS = config("SERVER_LOGIN_DAYS", default=30, cast=int)
 # Resolve only once the value drops this far below the threshold, so a value hovering at
 # the line doesn't open and close an alert every heartbeat.
 ALERT_HYSTERESIS_PERCENT = 5.0
@@ -377,7 +382,7 @@ DEVICE_OFFLINE_ALERT_HOURS = config("DEVICE_OFFLINE_ALERT_HOURS", default=4, cas
 DEVICE_ALERT_CPU_PERCENT = config("DEVICE_ALERT_CPU_PERCENT", default=90, cast=float)
 DEVICE_ALERT_MEMORY_PERCENT = config("DEVICE_ALERT_MEMORY_PERCENT", default=95, cast=float)
 DEVICE_ALERT_STORAGE_PERCENT = config("DEVICE_ALERT_STORAGE_PERCENT", default=90, cast=float)
-# CPU alerts on the average of the last N samples: one compile spike is not an incident.
+# CPU and memory alert on the average of the last N samples: one spike is not an incident.
 ALERT_CPU_SAMPLES = 3
 # Notifications are configured in the dashboard (Incidents → Notifications). If set, this
 # base URL turns alert messages into links back here (e.g. your Tailscale or LAN address).

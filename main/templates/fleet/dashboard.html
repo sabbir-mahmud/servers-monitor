@@ -48,11 +48,11 @@
   <tbody>
   {% for r in rows %}{% if r.kind == "server" %}
     <tr>
-      <td class="ft-name"><a class="ft-link" href="{% url 'fleet:server_detail' r.pk %}">{{ r.name }}</a><span class="ft-sub">{{ r.get_environment_display }}{% for g in r.groups.all %}, {{ g.name }}{% endfor %}</span></td>
+      <td class="ft-name"><a class="ft-link" href="{% url 'fleet:server_detail' r.pk %}">{{ r.name }}</a><span class="ft-sub">{{ r.get_environment_display }}{% for g in r.groups.all %}, {{ g.name }}{% endfor %}</span>{% if r.reboot_required %}<span class="ft-sub text-warning-ink">Restart needed</span>{% endif %}{% if r.updates.security %}<span class="ft-sub text-warning-ink">{{ r.updates.security }} security update{{ r.updates.security|pluralize }}</span>{% endif %}</td>
       <td class="ft-status"><span class="child-status status-{{ r.status|health_tone }}"><span class="status-dot" aria-hidden="true"></span>{{ r.status_label }}</span></td>
-      <td class="sv-metric" data-label="CPU">{% meter r.cpu_percent "CPU" %}</td>
-      <td class="sv-metric" data-label="Memory">{% meter r.memory_percent "Memory" %}</td>
-      <td class="sv-metric" data-label="Disk">{% meter r.disk_percent "Disk" %}{% with f=r.disk_full_at|fills_in %}{% if f %}<span class="ft-sub text-warning-ink" title="Forecast from the last week's growth">{{ f|capfirst }}</span>{% endif %}{% endwith %}</td>
+      <td class="sv-metric" data-label="CPU">{% meter r.cpu_percent "CPU" r.cpu_limit %}</td>
+      <td class="sv-metric" data-label="Memory">{% meter r.memory_percent "Memory" r.memory_limit %}</td>
+      <td class="sv-metric" data-label="Disk">{% meter r.disk_percent "Disk" r.disk_limit %}{% with f=r.disk_full_at|fills_in %}{% if f %}<span class="ft-sub text-warning-ink" title="Forecast from the last week's growth">{{ f|capfirst }}</span>{% endif %}{% endwith %}</td>
       <td class="ft-seen">{{ r.last_seen_at|ago }}</td>
       <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td>
     </tr>

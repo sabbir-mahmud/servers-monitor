@@ -16,6 +16,9 @@ it. The dashboard shows the result on the next heartbeat.
   sudo smctl log add api /var/www/api/logs/app.log
   sudo smctl action add deploy --sudo -- /opt/deploy/deploy.sh
   sudo smctl tasks on [updates upgrade cleanup reboot]   one-click server tasks
+  sudo smctl health on                      disk health and fresh update counts
+  sudo smctl security on                    open ports, SSH sign-ins, firewall
+  sudo smctl storage set                    S3-compatible storage for backups
   sudo smctl app add api --repo git@github.com:acme/api.git --branch main \
        --path /var/www/api --user deploy --dashboard-steps   git deploys
   sudo smctl connect 'rediss://sm-...'      install rotated credentials
@@ -28,8 +31,12 @@ from __future__ import annotations
 
 import argparse
 import grp
+import hashlib
+import hmac
+import http.client
 import json
 import os
+import pwd
 import re
 import shlex
 import shutil
@@ -37,10 +44,12 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 CONF = Path(os.environ.get("SMCTL_CONF", "/etc/server-monitor-agent/agent.toml"))
@@ -55,8 +64,24 @@ NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 # read as syntax (`,` separates commands, spaces add arguments, `!` negates, `*` globs).
 UNIT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$")
 SERVICE_KINDS = ("systemd", "docker", "pm2", "process", "http")
-RESERVED = {"tail_log", "tail_follow", "restart_service", "shell", "_upgrade", "_task", "_deploy"}
+RESERVED = {
+    "log_search",
+    "restart_container",
+    "tail_log",
+    "tail_follow",
+    "restart_service",
+    "shell",
+    "_upgrade",
+    "_task",
+    "_deploy",
+}
 STATE_DIR = Path(os.environ.get("SMCTL_STATE", "/var/lib/server-monitor-agent"))
+# Root's facts for the agent. Not in STATE_DIR: the agent owns that one, and could swap a
+# file root is about to write for a link to something else.
+HEALTH_DIR = Path(os.environ.get("SMCTL_HEALTH", "/var/lib/server-monitor-health"))
+SYSTEMD_DIR = Path(os.environ.get("SMCTL_SYSTEMD", "/etc/systemd/system"))
+STORAGE_FILE = Path(os.environ.get("SMCTL_STORAGE", "/etc/server-monitor-agent/storage.json"))
+EMPTY_SHA = hashlib.sha256(b"").hexdigest()
 UPGRADE_REQUEST = STATE_DIR / "upgrade-request.json"
 UPGRADE_UNITS = ("server-monitor-upgrade.path", "server-monitor-upgrade.service")
 # What a dashboard-requested upgrade may contain (checked again here, as root).
@@ -475,6 +500,11 @@ def cmd_task(opts) -> None:
             raise Fail(f"{argv[0]}: not found") from None
         if code not in ok_codes:
             raise Fail(f"{title.lower()} failed (exit {code})")
+    if task in ("updates", "upgrade") and health_on(data := load()):
+        try:
+            write_facts(data)  # the dashboard's count follows right away
+        except OSError as exc:
+            _say(f"(could not refresh the update count: {exc})")
     if task == "upgrade" and (hint := reboot_hint()):
         _say(f"\n{hint} Use the Reboot task when it suits you.")
     _say("\nDone.")
@@ -506,6 +536,578 @@ def cmd_tasks(opts) -> None:
     data["tasks"] = {"enabled": sorted(current)}
     save(data)
     ok(f"server tasks on: {', '.join(sorted(current)) or 'none'}")
+
+
+# --------------------------------------------------------------------------- health facts
+
+# What `smctl collect` runs with package manager `pm`: (refresh, list, list security). An
+# ordinary user can only read apt's, apk's and pacman's lists, and never refreshes them.
+UPDATE_LISTS: dict[str, tuple[list[str] | None, list[str], list[str] | None]] = {
+    "apt": ([*APT, "update"], ["apt", "list", "--upgradable"], None),
+    "dnf": (None, ["dnf", "-q", "check-update"], ["dnf", "-q", "check-update", "--security"]),
+    "yum": (None, ["yum", "-q", "check-update"], ["yum", "-q", "check-update", "--security"]),
+    "zypper": (["zypper", "-n", "refresh"], ["zypper", "-n", "list-updates"],
+               ["zypper", "-n", "list-patches", "--category", "security"]),
+    "apk": (["apk", "update"], ["apk", "version", "-l", "<"], None),
+    "pacman": (None, ["checkupdates"], None),
+}  # fmt: skip
+UPDATE_CODES = {"dnf": (0, 100), "yum": (0, 100), "pacman": (0, 1, 2)}
+REFRESH_EVERY = 12 * 3600
+RPM_LINE_RE = re.compile(r"^(\S+)\.(?:noarch|x86_64|aarch64|i686|ppc64le|s390x)\s+\S+\s+\S+\s*$")
+
+
+def parse_updates(pm: str, text: str) -> tuple[list[str], list[str] | None]:
+    """(packages with updates, those that fix security). None: `pm` doesn't say which."""
+    names: list[str] = []
+    security: list[str] = []
+    for line in text.splitlines():
+        if pm == "apt":
+            # libc6/noble-updates,noble-security 2.39 amd64 [upgradable from: 2.38]
+            if "[upgradable from" not in line or "/" not in line:
+                continue
+            name, _, rest = line.partition("/")
+            names.append(name)
+            if "-security" in rest.split(" ", 1)[0]:
+                security.append(name)
+        elif pm in ("dnf", "yum"):
+            if line.startswith("Obsoleting"):
+                break
+            if m := RPM_LINE_RE.match(line):
+                names.append(m.group(1))
+        elif pm == "zypper":
+            cells = [c.strip() for c in line.split("|")]
+            if len(cells) >= 6 and cells[0] == "v":
+                names.append(cells[2])
+        elif pm == "apk":
+            if m := re.match(r"^(\S+?)-\d\S*\s+<\s+\S+", line):
+                names.append(m.group(1))
+        elif pm == "pacman" and " -> " in line:
+            names.append(line.split()[0])
+    names = sorted(set(names))
+    return names, sorted(set(security)) if pm == "apt" else None
+
+
+def _quiet(argv: list[str], timeout: float) -> tuple[int, str]:
+    """stdout only, in English (parsed below), never waiting for an answer."""
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, errors="replace",
+                           stdin=subprocess.DEVNULL, env={**_task_env(), "LC_ALL": "C"})  # fmt: skip
+        return p.returncode, p.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return 127, ""
+
+
+def collect_updates(root: bool, runner=_quiet, which=None) -> dict | None:
+    """{count, security, names}, or None when it can't be known here."""
+    which = which or shutil.which
+    pm = package_manager(which)
+    if not pm or (not root and pm in ("dnf", "yum", "zypper")):
+        return None  # those keep a cache per user: an ordinary one would download it all
+    refresh, listing, security_listing = UPDATE_LISTS[pm]
+    if pm == "pacman" and not which("checkupdates"):
+        listing = ["pacman", "-Qu"]
+    if root and refresh:
+        stamp = HEALTH_DIR / "refreshed"
+        try:
+            due = time.time() - stamp.stat().st_mtime > REFRESH_EVERY
+        except OSError:
+            due = True
+        if due and runner(refresh, 600)[0] == 0:
+            stamp.touch()
+    ok_codes = UPDATE_CODES.get(pm, (0,))
+    code, text = runner(listing, 300)
+    if code not in ok_codes:
+        return None
+    names, security = parse_updates(pm, text)
+    if security_listing:
+        code, text = runner(security_listing, 300)
+        if code in ok_codes:
+            if pm == "zypper":
+                security = sorted({c[1] for c in ([x.strip() for x in ln.split("|")] for ln in text.splitlines())
+                                   if len(c) > 5 and "needed" in c and "security" in c})  # fmt: skip
+            else:
+                security = parse_updates(pm, text)[0]
+    first = security or []
+    return {"count": len(names), "security": None if security is None else len(security),
+            "names": [n[:80] for n in [*first, *(n for n in names if n not in first)][:20]]}  # fmt: skip
+
+
+def parse_smart(data: dict, device: str) -> dict | None:
+    """One disk's verdict from `smartctl -j`. None if it doesn't report its health (most
+    virtual disks): "not available" is not "healthy"."""
+    passed = (data.get("smart_status") or {}).get("passed")
+    if not isinstance(passed, bool):
+        return None
+    notes = []
+    for attr in (data.get("ata_smart_attributes") or {}).get("table") or []:
+        raw = (attr.get("raw") or {}).get("value") or 0
+        if attr.get("id") == 5 and raw:
+            notes.append(f"{raw} reallocated sectors")
+        elif attr.get("id") == 197 and raw:
+            notes.append(f"{raw} unreadable sectors waiting")
+        elif attr.get("id") == 198 and raw:
+            notes.append(f"{raw} sectors that can't be read")
+    nvme = data.get("nvme_smart_health_information_log") or {}
+    if (used := nvme.get("percentage_used")) is not None:
+        notes.append(f"{used}% of its rated life used")
+    if nvme.get("critical_warning"):
+        passed = False
+        notes.append("the drive reports a critical warning")
+    temp = (data.get("temperature") or {}).get("current")
+    return {"device": device[:60], "model": str(data.get("model_name") or "")[:80], "ok": passed,
+            "notes": ", ".join(notes)[:200], "temp": temp if isinstance(temp, int) else None}  # fmt: skip
+
+
+def collect_smart(runner=_quiet, which=None) -> dict:
+    """{"state": "ok" | "missing" | "none", "disks": [...]}: "none" when no disk tells.
+    A disk that's asleep is left asleep; what it said last time still stands."""
+    which = which or shutil.which
+    try:
+        last = json.loads((HEALTH_DIR / "health.json").read_text())["smart"]["disks"]
+        before = {d["device"]: d for d in last}
+    except (OSError, ValueError, KeyError, TypeError):
+        before = {}
+    if not which("smartctl"):
+        return {"state": "missing", "disks": []}
+    try:
+        found = json.loads(runner(["smartctl", "--scan", "-j"], 30)[1]).get("devices") or []
+    except (ValueError, AttributeError):
+        found = []
+    disks = []
+    for d in found[:32]:
+        name, kind = str(d.get("name") or ""), str(d.get("type") or "auto")
+        if not name.startswith("/dev/"):
+            continue
+        # Its exit code is a bit mask, set for a failing disk too: the JSON is what counts.
+        _, text = runner(
+            ["smartctl", "-j", "-n", "standby", "-H", "-A", "-i", "-d", kind, name], 60
+        )
+        try:
+            row = parse_smart(json.loads(text), name)
+        except (ValueError, AttributeError, TypeError):
+            row = None
+        if row is None and re.search(r"in (STANDBY|SLEEP)", text):
+            row = before.get(name)
+        if row:
+            disks.append(row)
+    return {"state": "ok" if disks else "none", "disks": disks}
+
+
+def parse_ports(text: str) -> list[dict]:
+    """`ss -H -tulnp` -> [{port, proto, process, public}], one row per port."""
+    rows: dict[tuple, dict] = {}
+    for line in text.splitlines():
+        cells = line.split(None, 6)
+        if len(cells) < 6 or cells[0] not in ("tcp", "udp"):
+            continue
+        address, _, port = cells[4].rpartition(":")
+        if not port.isdigit():
+            continue
+        address = address.strip("[]").split("%")[0]
+        public = not (address.startswith("127.") or address in ("::1", "::ffff:127.0.0.1"))
+        m = re.search(r'users:\(\("([^"]+)"', cells[6]) if len(cells) > 6 else None
+        key = (cells[0], int(port))
+        row = rows.setdefault(
+            key, {"proto": cells[0], "port": int(port), "process": "", "public": False}
+        )
+        row["process"] = row["process"] or (m.group(1)[:40] if m else "")
+        row["public"] = row["public"] or public  # listening on both: it's reachable
+    return sorted(rows.values(), key=lambda r: (not r["public"], r["port"], r["proto"]))[:80]
+
+
+ACCEPTED_RE = re.compile(r"^Accepted (\S+) for (\S+) from (\S+) port \d+")
+REFUSED_RE = re.compile(r"^(Failed \S+ for|Invalid user|Connection (closed|reset) by "
+                        r"(authenticating|invalid) user|Disconnected from (authenticating|invalid) user)")  # fmt: skip
+
+
+def parse_logins(text: str) -> tuple[list[dict], int]:
+    """sshd's journal as JSON lines -> (sign-ins, connections that failed to sign in)."""
+    logins, failed = [], set()
+    for line in text.splitlines():
+        try:
+            entry = json.loads(line)
+            message, at = entry.get("MESSAGE"), int(entry["__REALTIME_TIMESTAMP"]) // 1_000_000
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if not isinstance(message, str):
+            continue
+        if m := ACCEPTED_RE.match(message):
+            logins.append({"at": at, "method": m.group(1)[:30], "user": m.group(2)[:64],
+                           "address": m.group(3)[:45]})  # fmt: skip
+        elif REFUSED_RE.match(message):
+            failed.add(entry.get("_PID") or len(failed))  # one attempt logs several lines
+    return logins[-50:], len(failed)
+
+
+def collect_firewall(runner=_quiet, which=None) -> dict:
+    """{"name", "on"}: the first firewall that's on; "on": None if none can be read."""
+    which = which or shutil.which
+    known = None
+    if which("ufw"):
+        known = {"name": "ufw", "on": "Status: active" in runner(["ufw", "status"], 20)[1]}
+        if known["on"]:
+            return known
+    if which("firewall-cmd"):
+        code, _ = runner(["firewall-cmd", "--state"], 20)
+        if code == 0:
+            return {"name": "firewalld", "on": True}
+        known = known or {"name": "firewalld", "on": False}
+    if which("nft"):
+        code, text = runner(["nft", "list", "ruleset"], 20)
+        # A chain on the way in that drops or rejects something. (Docker's own chains only
+        # touch forwarded traffic, so they don't count.)
+        for chain in re.findall(r"chain [^{]+\{(.*?)\n\t\}", text, re.S) if code == 0 else []:
+            if "hook input" in chain and re.search(r"\b(drop|reject)\b", chain):
+                return {"name": "nftables", "on": True}
+        known = known or {"name": "nftables", "on": False}
+    return known or {"name": "", "on": None}
+
+
+def collect_security(runner=_quiet, which=None) -> dict:
+    which = which or shutil.which
+    ports = parse_ports(runner(["ss", "-H", "-tulnp"], 30)[1]) if which("ss") else None
+    logins, failed = [], None
+    if which("journalctl"):
+        code, text = runner(["journalctl", "-t", "sshd", "-t", "sshd-session", "--since=-24h",
+                             "--output=json", "--output-fields=MESSAGE,_PID", "--no-pager",
+                             "--quiet"], 60)  # fmt: skip
+        if code == 0:
+            logins, failed = parse_logins(text)
+    return {"ports": ports, "logins": logins, "failed": failed,
+            "firewall": collect_firewall(runner, which)}  # fmt: skip
+
+
+def health_on(data: dict) -> bool:
+    return bool(data.get("health", {}).get("enabled"))
+
+
+def security_on(data: dict) -> bool:
+    return bool(data.get("security", {}).get("enabled"))
+
+
+def write_facts(data: dict, runner=_quiet) -> None:
+    """Collect, as root, what this server opted in to. Read-only apart from refreshing the
+    package lists. The folder is root's: the agent can read the file, never replace it."""
+    HEALTH_DIR.mkdir(mode=0o750, parents=True, exist_ok=True)
+    try:
+        gid = grp.getgrnam(AGENT_USER).gr_gid
+    except KeyError:
+        gid = 0
+    os.chown(HEALTH_DIR, 0, gid)
+    os.chmod(HEALTH_DIR, 0o750)
+    # Fresh package lists belong to `health`; without it, just what's already here.
+    facts: dict = {"updates": collect_updates(health_on(data), runner)}
+    if health_on(data):
+        facts["smart"] = collect_smart(runner)
+    if security_on(data):
+        facts["security"] = collect_security(runner)
+    tmp = HEALTH_DIR / ".health.tmp"
+    tmp.write_text(json.dumps(facts))
+    os.chown(tmp, 0, gid)
+    os.chmod(tmp, 0o640)
+    os.replace(tmp, HEALTH_DIR / "health.json")
+
+
+def cmd_collect(opts) -> None:
+    """Run hourly by server-monitor-collect.timer. With --print (what the agent runs
+    itself, unprivileged, when the timer is off) it only reads and prints."""
+    if opts.print_only:
+        print(json.dumps({"updates": collect_updates(root=False)}))
+        return
+    need_root()
+    data = load()
+    if not (health_on(data) or security_on(data)):
+        raise Fail("nothing to collect: sudo smctl health on, or sudo smctl security on")
+    write_facts(data)
+
+
+COLLECT_UNITS = {
+    "server-monitor-collect.service": """\
+# Written by smctl. Read-only facts the agent can't see as an ordinary user.
+[Unit]
+Description=Server Monitor: disk health, updates and security facts
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env python3 {smctl} collect
+TimeoutStartSec=1200
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=true
+""",
+    "server-monitor-collect.timer": """\
+# Written by smctl.
+[Unit]
+Description=Server Monitor: collect facts every hour
+
+[Timer]
+OnActiveSec=1h
+OnBootSec=2min
+OnUnitActiveSec=1h
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
+""",
+}
+
+
+def sync_collector(data: dict) -> None:
+    """The timer runs only while health or security is on."""
+    timer = "server-monitor-collect.timer"
+    if health_on(data) or security_on(data):
+        for name, text in COLLECT_UNITS.items():
+            (SYSTEMD_DIR / name).write_text(text.format(smctl=SMCTL_BIN))
+        run(["systemctl", "daemon-reload"])
+        code, out = run(["systemctl", "enable", "--now", timer])
+        if code != 0:
+            warn(f"could not start {timer}: {out}")
+        return
+    run(["systemctl", "disable", "--now", timer])
+    for name in COLLECT_UNITS:
+        (SYSTEMD_DIR / name).unlink(missing_ok=True)
+    run(["systemctl", "daemon-reload"])
+    shutil.rmtree(HEALTH_DIR, ignore_errors=True)
+
+
+def _cmd_facts(opts, section: str) -> None:
+    need_root()
+    data = load()
+    data.setdefault(section, {})["enabled"] = opts.state == "on"
+    save(data, restart=False)
+    sync_collector(data)
+    if opts.state == "on" and section in ("health", "security"):
+        try:
+            write_facts(data)  # now, not in an hour
+        except OSError as exc:
+            warn(f"could not collect yet: {exc}")
+    restart_agent()
+
+
+def cmd_health(opts) -> None:
+    """Disk health and fresh package lists, collected hourly by root."""
+    _cmd_facts(opts, "health")
+    if opts.state == "on" and not shutil.which("smartctl"):
+        warn("install smartmontools to see disk health (e.g. sudo apt install smartmontools)")
+    ok(f"health checks {opts.state}")
+
+
+def cmd_security(opts) -> None:
+    """Open ports, SSH sign-ins and the firewall's state, collected hourly by root."""
+    if opts.state == "on":
+        warn("the dashboard's Owners and Admins will see who signs in to this server over "
+             "SSH, and from which address (kept 30 days)")  # fmt: skip
+    _cmd_facts(opts, "security")
+    ok(f"security view {opts.state}")
+
+
+# --------------------------------------------------------------------------- off-site storage
+
+
+def _storage() -> dict:
+    try:
+        return json.loads(STORAGE_FILE.read_text())
+    except FileNotFoundError:
+        raise Fail("no storage set up on this server: sudo smctl storage set") from None
+    except PermissionError:
+        raise Fail(f"cannot read {STORAGE_FILE}: run as root or {AGENT_USER}") from None
+    except ValueError:
+        raise Fail(f"{STORAGE_FILE} is damaged: sudo smctl storage set") from None
+
+
+STORAGE_KEY_RE = re.compile(r"^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._/@+-]{0,500}$")
+MAX_UPLOAD = 5 * 2**30  # S3's own limit for one upload
+
+
+def sign_s3(cfg: dict, method: str, path: str, query: dict, payload_sha: str, now=None,
+            extra: dict | None = None) -> tuple[str, dict]:  # fmt: skip
+    """(path?query, headers) for one S3 request, signed with AWS Signature Version 4."""
+    now = now or datetime.now(UTC)
+    stamp, day = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d")
+    host = urllib.parse.urlsplit(cfg["endpoint"]).netloc
+    headers = {"host": host, "x-amz-content-sha256": payload_sha, "x-amz-date": stamp,
+               **{k.lower(): v for k, v in (extra or {}).items()}}  # fmt: skip
+    signed = ";".join(sorted(headers))
+    uri = urllib.parse.quote(path, safe="/-_.~")
+    text = "&".join(f"{urllib.parse.quote(k, safe='-_.~')}={urllib.parse.quote(str(v), safe='-_.~')}"
+                    for k, v in sorted(query.items()))  # fmt: skip
+    canonical = "\n".join([method, uri, text, *(f"{k}:{headers[k]}" for k in sorted(headers)), "",
+                           signed, payload_sha])  # fmt: skip
+    scope = f"{day}/{cfg['region']}/s3/aws4_request"
+    to_sign = "\n".join(["AWS4-HMAC-SHA256", stamp, scope,
+                         hashlib.sha256(canonical.encode()).hexdigest()])  # fmt: skip
+    key = f"AWS4{cfg['secret_key']}".encode()
+    for part in (day, cfg["region"], "s3", "aws4_request"):
+        key = hmac.new(key, part.encode(), hashlib.sha256).digest()
+    signature = hmac.new(key, to_sign.encode(), hashlib.sha256).hexdigest()
+    headers["authorization"] = (f"AWS4-HMAC-SHA256 Credential={cfg['access_key']}/{scope}, "
+                                f"SignedHeaders={signed}, Signature={signature}")  # fmt: skip
+    return uri + (f"?{text}" if text else ""), headers
+
+
+def _s3(cfg: dict, method: str, key: str = "", query: dict | None = None, body=None,
+        sha: str = "", extra: dict | None = None):  # fmt: skip
+    """Send one request; returns the open response. Raises Fail with S3's own reason."""
+    url = urllib.parse.urlsplit(cfg["endpoint"])
+    secure = url.scheme == "https"
+    path = f"{url.path.rstrip('/')}/{cfg['bucket']}" + (f"/{key}" if key else "")
+    target, headers = sign_s3(cfg, method, path, query or {}, sha or EMPTY_SHA, extra=extra)
+    if body is not None:
+        headers["content-length"] = str(os.fstat(body.fileno()).st_size)
+    make = http.client.HTTPSConnection if secure else http.client.HTTPConnection
+    try:
+        conn = make(url.hostname, url.port, timeout=120)
+        conn.request(method, target, body=body, headers=headers)
+        resp = conn.getresponse()
+    except (OSError, http.client.HTTPException) as exc:
+        raise Fail(f"cannot reach {url.hostname}: {exc}") from None
+    if resp.status >= 300:
+        text = resp.read(4096).decode("utf-8", errors="replace")
+        m = re.search(r"<Code>([^<]+)</Code>(?:.*?<Message>([^<]+)</Message>)?", text, re.S)
+        why = " ".join(x for x in m.groups() if x) if m else ""
+        raise Fail(f"storage refused ({resp.status}){': ' + why if why else ''}")
+    return resp
+
+
+def _file_sha(path: Path) -> str:
+    with path.open("rb") as fh:
+        return hashlib.file_digest(fh, "sha256").hexdigest()
+
+
+def _storage_key(key: str) -> str:
+    if not STORAGE_KEY_RE.match(key):
+        raise Fail(f"storage name {key!r}: use letters, digits and . _ / @ + -")
+    return key
+
+
+def storage_put(cfg: dict, path: Path, key: str) -> None:
+    if not path.is_file():
+        raise Fail(f"{path} is not a file")
+    size = path.stat().st_size
+    if size > MAX_UPLOAD:
+        raise Fail(f"{path} is over 5 GB, the most one upload can hold: split the backup")
+    sha = _file_sha(path)
+    with path.open("rb") as fh:
+        _s3(cfg, "PUT", _storage_key(key), body=fh, sha=sha,
+            extra={"x-amz-meta-sha256": sha}).read()  # fmt: skip
+
+
+def storage_get(cfg: dict, key: str, path: Path, force: bool = False) -> None:
+    if path.exists() and not force:
+        raise Fail(f"{path} exists (use --force to replace it)")
+    resp = _s3(cfg, "GET", _storage_key(key))
+    part = path.with_name(path.name + ".part")
+    digest = hashlib.sha256()
+    try:
+        with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as fh:
+            while chunk := resp.read(1 << 20):
+                digest.update(chunk)
+                fh.write(chunk)
+        want = resp.headers.get("x-amz-meta-sha256")
+        if want and want != digest.hexdigest():
+            raise Fail(f"{key} arrived damaged: its checksum doesn't match")
+        os.replace(part, path)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def storage_list(cfg: dict, prefix: str = "") -> list[tuple[str, str, int]]:
+    """[(modified, key, bytes)], oldest first."""
+    from xml.etree import ElementTree
+
+    out, token = [], ""
+    while True:
+        query = {"list-type": "2", "prefix": prefix}
+        if token:
+            query["continuation-token"] = token
+        root = ElementTree.fromstring(_s3(cfg, "GET", query=query).read())
+        ns = root.tag.partition("}")[0] + "}" if root.tag.startswith("{") else ""
+        for item in root.iter(f"{ns}Contents"):
+            out.append((item.findtext(f"{ns}LastModified") or "", item.findtext(f"{ns}Key") or "",
+                        int(item.findtext(f"{ns}Size") or 0)))  # fmt: skip
+        token = root.findtext(f"{ns}NextContinuationToken") or ""
+        if not token:
+            return sorted(out)
+
+
+def _storage_set(opts) -> None:
+    import getpass
+
+    need_root()
+
+    def ask(value, prompt, default=""):
+        if value:
+            return value
+        shown = f" [{default}]" if default else ""
+        return input(f"{prompt}{shown}: ").strip() or default
+
+    cfg = {
+        "endpoint": ask(opts.endpoint, "Endpoint, e.g. https://s3.eu-central-1.amazonaws.com"),
+        "bucket": ask(opts.bucket, "Bucket"),
+        "region": ask(opts.region, "Region", "us-east-1"),
+        "access_key": ask(opts.access_key, "Access key"),
+    }
+    # Never an argument: it would sit in `ps` output and shell history.
+    cfg["secret_key"] = (getpass.getpass("Secret key (input hidden): ") if sys.stdin.isatty()
+                         else sys.stdin.readline()).strip()  # fmt: skip
+    url = urllib.parse.urlsplit(cfg["endpoint"])
+    if url.scheme not in ("https", "http") or not url.hostname:
+        raise Fail("the endpoint must look like https://s3.example.com")
+    if url.scheme == "http" and not opts.allow_http:
+        raise Fail("the endpoint must use https (or pass --allow-http on a private network)")
+    if not all(cfg.values()) or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,62}", cfg["bucket"]):
+        raise Fail("bucket, region, access key and secret key are all needed")
+    _storage_test(cfg)  # before saving: a typo shouldn't replace what works
+    tmp = STORAGE_FILE.with_suffix(".tmp")
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as fh:
+        json.dump(cfg, fh, indent=2)
+    try:
+        os.chown(tmp, 0, grp.getgrnam(AGENT_USER).gr_gid)
+    except KeyError:
+        pass
+    os.chmod(tmp, 0o640)
+    os.replace(tmp, STORAGE_FILE)
+    ok(f"saved in {STORAGE_FILE}; these keys never leave this server")
+
+
+def _storage_test(cfg: dict) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        out, back = Path(folder) / "out", Path(folder) / "back"
+        out.write_text("NexGuard storage test\n")
+        key = f"nexguard-test/{os.uname().nodename or 'server'}.txt"
+        storage_put(cfg, out, key)
+        storage_get(cfg, key, back)
+        if back.read_bytes() != out.read_bytes():
+            raise Fail("the test file came back different")
+    ok(f"wrote and read a test file in {cfg['bucket']}")
+
+
+def cmd_storage(opts) -> None:
+    """S3-compatible storage for backups, used by the backup templates."""
+    if opts.op == "set":
+        _storage_set(opts)
+    elif opts.op == "off":
+        need_root()
+        STORAGE_FILE.unlink(missing_ok=True)
+        ok("storage forgotten (files already uploaded stay there)")
+    elif opts.op == "test":
+        _storage_test(_storage())
+    elif opts.op == "put":
+        storage_put(_storage(), Path(opts.file), opts.key)
+        ok(f"uploaded {opts.key}")
+    elif opts.op == "get":
+        storage_get(_storage(), opts.key, Path(opts.file), opts.force)
+        ok(f"downloaded {opts.file}, checksum verified")
+    elif opts.op == "latest":
+        rows = storage_list(_storage(), opts.prefix)
+        if not rows:
+            raise Fail(f"nothing stored under {opts.prefix!r}")
+        print(rows[-1][1])
+    else:
+        for modified, key, size in storage_list(_storage(), opts.prefix):
+            print(f"{modified[:19]}  {size:>12}  {key}")
 
 
 # --------------------------------------------------------------------------- git deploys
@@ -1027,8 +1629,24 @@ def cmd_probes(opts) -> None:
     ok(f"uptime probes {opts.state}")
 
 
+def _docker_control(opts) -> None:
+    if opts.value not in ("on", "off"):
+        raise Fail("usage: smctl docker control on|off")
+    data = load()
+    if opts.value == "on":
+        if not data.get("docker", {}).get("names"):
+            raise Fail("let the agent see containers first: sudo smctl docker enable")
+        warn("dashboard Operators can now read every container's log and restart containers")
+    data.setdefault("docker", {})["control"] = opts.value == "on"
+    save(data)
+    ok(f"container logs and restart {opts.value}")
+
+
 def cmd_docker(opts) -> None:
     need_root()
+    if opts.state == "control":
+        _docker_control(opts)
+        return
     if opts.state == "enable":
         warn("the docker group is root-equivalent: dashboard actions could control the host")
         run(["usermod", "-aG", "docker", AGENT_USER])
@@ -1039,6 +1657,8 @@ def cmd_docker(opts) -> None:
     # Container names (and stopped containers) on the dashboard need `docker ps`.
     data = load()
     data.setdefault("docker", {})["names"] = opts.state == "enable"
+    if opts.state == "disable":
+        data["docker"]["control"] = False
     save(data, restart=False)
     restart_agent()
 
@@ -1102,7 +1722,9 @@ def _job_ping(name: str, status: str, exit_code: int | None = None) -> tuple[boo
 
 def cmd_ping(opts) -> None:
     """Tell the dashboard a cron job ran (a Heartbeat monitor with the same name)."""
-    need_root()
+    # The agent's own user may too: scripts sent from the dashboard run as it.
+    if pwd.getpwuid(os.geteuid()).pw_name != AGENT_USER:
+        need_root()
     status = "fail" if opts.fail else "start" if opts.start else "ok"
     sent, out = _job_ping(opts.name, status, opts.exit_code)
     if not sent:
@@ -1215,6 +1837,16 @@ def cmd_doctor(opts) -> None:
         if svc.get("restartable") and svc.get("kind") == "docker" and not _agent_in_group("docker"):
             problems += 1
             bad(f"service {name}: restart needs `sudo smctl docker enable`")
+    if health_on(data) or security_on(data):
+        try:
+            age = time.time() - (HEALTH_DIR / "health.json").stat().st_mtime
+        except OSError:
+            age = None
+        if age is None or age > 3 * 3600:
+            problems += 1
+            bad("health facts are out of date: systemctl status server-monitor-collect.timer")
+        else:
+            ok("health facts are collected every hour")
     rules = sudo_rules(data)
     if rules and (not SUDOERS.exists() or any(r not in SUDOERS.read_text() for r in rules)):
         problems += 1
@@ -1448,6 +2080,7 @@ def cmd_uninstall(opts) -> None:
         raise Fail("aborted")
     run(["systemctl", "disable", "--now", UNIT])
     run(["systemctl", "disable", "--now", UPGRADE_UNITS[0]])
+    sync_collector({})
     for path in (
         Path(f"/etc/systemd/system/{UNIT}.service"),
         *(Path(f"/etc/systemd/system/{u}") for u in UPGRADE_UNITS),
@@ -1564,8 +2197,36 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("state", choices=["on", "off"])
     pr.set_defaults(fn=cmd_probes)
     dk = sub.add_parser("docker", help="let the agent see docker containers (root-equivalent)")
-    dk.add_argument("state", choices=["enable", "disable"])
+    dk.add_argument("state", choices=["enable", "disable", "control"])
+    dk.add_argument("value", nargs="?", metavar="on|off", help="for control: logs and restart")
     dk.set_defaults(fn=cmd_docker)
+    he = sub.add_parser("health", help="disk health and fresh update counts (hourly, as root)")
+    he.add_argument("state", choices=["on", "off"])
+    he.set_defaults(fn=cmd_health)
+    se = sub.add_parser("security", help="open ports, SSH sign-ins and firewall (hourly, as root)")
+    se.add_argument("state", choices=["on", "off"])
+    se.set_defaults(fn=cmd_security)
+    co = sub.add_parser("collect", help=argparse.SUPPRESS)  # the timer, and the agent
+    co.add_argument("--print", dest="print_only", action="store_true")
+    co.set_defaults(fn=cmd_collect)
+    st = sub.add_parser("storage", help="S3-compatible storage for backups")
+    stsub = st.add_subparsers(dest="op", required=True)
+    sts = stsub.add_parser("set", help="where to keep backups (asks for the keys)")
+    for flag in ("--endpoint", "--bucket", "--region", "--access-key"):
+        sts.add_argument(flag)
+    sts.add_argument("--allow-http", action="store_true", help="for storage on a private network")
+    stsub.add_parser("test", help="write and read a small file")
+    stsub.add_parser("off", help="forget the storage and its keys")
+    stp = stsub.add_parser("put", help="upload a file (up to 5 GB)")
+    stp.add_argument("file")
+    stp.add_argument("key", help="its name in the storage")
+    stg = stsub.add_parser("get", help="download a file and verify it")
+    stg.add_argument("key")
+    stg.add_argument("file")
+    stg.add_argument("--force", action="store_true")
+    stsub.add_parser("list").add_argument("prefix", nargs="?", default="")
+    stsub.add_parser("latest", help="name of the newest file").add_argument("prefix")
+    st.set_defaults(fn=cmd_storage)
     t = sub.add_parser("connect", help="install new relay credentials (after rotating them)")
     t.add_argument(
         "redis_url",

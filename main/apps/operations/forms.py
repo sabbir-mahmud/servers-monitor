@@ -12,7 +12,9 @@ TASK_PREFIX = server_tasks.ACTION + ":"  # "_task:upgrade" in the action menu
 BUILTIN_LABELS = {
     "tail_log": "Read log (tail)",
     "tail_follow": "Follow log (live)",
+    "log_search": "Search log",
     "restart_service": "Restart service",
+    "restart_container": "Restart container",
     "shell": "Shell command (admin)",
 }
 
@@ -31,7 +33,9 @@ def action_choices(servers, user) -> list:
     choices = [
         ("tail_log", BUILTIN_LABELS["tail_log"]),
         ("tail_follow", BUILTIN_LABELS["tail_follow"]),
+        ("log_search", BUILTIN_LABELS["log_search"]),
         ("restart_service", BUILTIN_LABELS["restart_service"]),
+        ("restart_container", BUILTIN_LABELS["restart_container"]),
     ]
     if user is not None and user.has_perm("operations.run_shell"):
         choices.append(("shell", BUILTIN_LABELS["shell"]))
@@ -48,9 +52,9 @@ class JobForm(AccountFormMixin, forms.Form):
     action = forms.ChoiceField()
     name = forms.CharField(
         required=False,
-        max_length=100,
+        max_length=200,
         label="Log / service name",
-        help_text="For 'Read log' and 'Restart service'.",
+        help_text="For logs and 'Restart service'.",
     )
     lines = forms.IntegerField(required=False, min_value=1, max_value=2000, initial=200)
     filter = forms.CharField(required=False, max_length=200, label="Only lines containing")

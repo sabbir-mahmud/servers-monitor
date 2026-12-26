@@ -70,6 +70,7 @@
   {% if server.monitors.all %}<a href="#apps">Applications</a>{% endif %}
   {% if can_operate %}<a href="#operate">Actions</a>
   <a href="#logs">Logs</a>{% endif %}
+  {% if can_admin and server.supports_health %}<a href="#security">Security</a>{% endif %}
   <a href="#activity">Activity</a>
   <a href="#about">About</a>
 </nav>
@@ -85,10 +86,15 @@
     <tbody>
       <tr><th scope="row">Status</th><td>{% state "health" server.health %}</td><td>{% if server.last_seen_at %}Reported {{ server.last_seen_at|ago }}{% else %}Waiting for the agent's first report{% endif %}</td></tr>
       {% for a in open_alerts %}<tr><th scope="row">{% if forloop.first %}Alert{{ open_alerts|length|pluralize }}{% endif %}</th><td colspan="2" class="sd-alert"><span class="text-critical">{{ a.message }}</span><span class="ft-sub">Open for {{ a.opened_at|timesince }}. <a href="{% url 'alerts:list' %}">See alerts</a></span></td></tr>{% endfor %}
-      {% if server.cpu_percent is not None %}<tr><th scope="row">CPU</th><td{% if server.cpu_percent >= 90 %} class="text-critical"{% endif %}>{{ server.cpu_percent|floatformat:0 }}%</td><td>{% if server.load_1 is not None %}Load {{ server.load_1|floatformat:2 }}{% if server.cpu_count %} on {% endif %}{% endif %}{% if server.cpu_count %}{{ server.cpu_count }} core{{ server.cpu_count|pluralize }}{% endif %}</td></tr>{% endif %}
-      {% if server.memory_percent is not None %}<tr><th scope="row">Memory</th><td{% if server.memory_percent >= 90 %} class="text-critical"{% endif %}>{{ server.memory_percent|floatformat:0 }}%</td><td>{% if server.memory_total %}{% if server.memory_used is not None %}{{ server.memory_used|filesizeformat }} of {% endif %}{{ server.memory_total|filesizeformat }}{% endif %}</td></tr>{% endif %}
-      {% if server.disk_percent is not None %}<tr><th scope="row">Fullest disk</th>{% with forecast=server.disk_full_at|fills_in %}<td{% if forecast or server.disk_percent >= 90 %} class="text-critical"{% endif %}>{{ server.disk_percent|floatformat:0 }}%</td><td>{% if server.fullest_disk_free is not None %}{{ server.fullest_disk_free|filesizeformat }} free{% endif %}{% if forecast %}, {{ forecast }}{% endif %}</td>{% endwith %}</tr>{% endif %}
+      {% if server.cpu_percent is not None %}<tr><th scope="row">CPU</th><td{% if server.cpu_percent >= server.cpu_limit %} class="text-critical"{% endif %}>{{ server.cpu_percent|floatformat:0 }}%</td><td>{% if server.load_1 is not None %}Load {{ server.load_1|floatformat:2 }}{% if server.cpu_count %} on {% endif %}{% endif %}{% if server.cpu_count %}{{ server.cpu_count }} core{{ server.cpu_count|pluralize }}{% endif %}</td></tr>{% endif %}
+      {% if server.memory_percent is not None %}<tr><th scope="row">Memory</th><td{% if server.memory_percent >= server.memory_limit %} class="text-critical"{% endif %}>{{ server.memory_percent|floatformat:0 }}%</td><td>{% if server.memory_total %}{% if server.memory_used is not None %}{{ server.memory_used|filesizeformat }} of {% endif %}{{ server.memory_total|filesizeformat }}{% endif %}</td></tr>{% endif %}
+      {% if server.disk_percent is not None %}<tr><th scope="row">Fullest disk</th>{% with forecast=server.disk_full_at|fills_in %}<td{% if forecast or server.disk_percent >= server.disk_limit %} class="text-critical"{% endif %}>{{ server.disk_percent|floatformat:0 }}%</td><td>{% if server.fullest_disk_free is not None %}{{ server.fullest_disk_free|filesizeformat }} free{% endif %}{% if forecast %}, {{ forecast }}{% endif %}</td>{% endwith %}</tr>{% endif %}
       {% if server.net_rx_bps is not None %}<tr><th scope="row">Network</th><td>{{ server.net_rx_bps|bps }} in</td><td>{{ server.net_tx_bps|bps }} out</td></tr>{% endif %}
+      {% with swap=server.health_facts.swap io=server.health_facts.io %}
+      {% if swap.total %}<tr><th scope="row">Swap</th><td>{% widthratio swap.used|default:0 swap.total 100 %}%</td><td>{{ swap.used|default:0|filesizeformat }} of {{ swap.total|filesizeformat }}</td></tr>{% endif %}
+      {% if io.read_bps is not None %}<tr><th scope="row">Disk speed</th><td>{{ io.read_bps|filesizeformat }}/s read</td><td>{{ io.write_bps|filesizeformat }}/s written</td></tr>{% endif %}
+      {% endwith %}
+      {% with u=server.updates %}{% if u %}<tr><th scope="row">Updates</th><td>{% if u.count %}{{ u.count }} waiting{% else %}Up to date{% endif %}</td><td>{% if u.security %}<span class="text-warning-ink">{{ u.security }} fix{{ u.security|pluralize:"es," }} security problems</span>{% elif u.count and u.security == 0 %}None fix security problems{% endif %}{% if u.names %}<span class="ft-sub">{{ u.names|slice:":6"|join:", " }}{% if u.count > 6 %} and {{ u.count|add:"-6" }} more{% endif %}</span>{% endif %}</td></tr>{% endif %}{% endwith %}
       {% if server.uptime_seconds %}<tr><th scope="row">Uptime</th><td>{{ server.uptime_seconds|duration }}</td><td></td></tr>{% endif %}
     </tbody>
   </table>
@@ -112,6 +118,9 @@
     <div class="col-12 col-lg-4">{% sparkline charts.cpu charts.start charts.end "CPU" %}</div>
     <div class="col-12 col-lg-4">{% sparkline charts.memory charts.start charts.end "Memory" %}</div>
     <div class="col-12 col-lg-4">{% sparkline charts.disk charts.start charts.end "Fullest disk" %}</div>
+    <div class="col-12 col-lg-4">{% sparkline charts.load charts.start charts.end "Load" charts.load_max "load" %}</div>
+    <div class="col-12 col-lg-4">{% sparkline charts.net_in charts.start charts.end "Network in" charts.net_max "B/s" %}</div>
+    <div class="col-12 col-lg-4">{% sparkline charts.net_out charts.start charts.end "Network out" charts.net_max "B/s" %}</div>
   </div></div>
 </section>
 {% endpartialdef %}
@@ -135,6 +144,18 @@
       </tr>
     {% empty %}<tr class="ft-none"><td colspan="4">No services yet. On the server, run <code>sudo smctl detect --apply</code></td></tr>
     {% endfor %}
+    {% for unit in server.failed_units %}
+      <tr><td class="ft-name"><span class="fw-semibold">{{ unit }}</span><span class="ft-sub">systemd</span></td>
+        <td class="ft-status"><span class="child-status status-critical"><span class="status-dot" aria-hidden="true"></span>Failed</span></td>
+        <td class="sd-text"></td>
+        <td class="sd-act">{% if can_admin %}<form method="post" action="{% url 'fleet:failed_service' server.pk %}">{% csrf_token %}<input type="hidden" name="unit" value="{{ unit }}"><button class="btn btn-sm btn-outline-secondary">Ignore<span class="visually-hidden"> {{ unit }}</span></button></form>{% endif %}</td></tr>
+    {% endfor %}
+    {% if can_admin %}{% for unit in server.ignored_units %}
+      <tr><td class="ft-name"><span class="fw-semibold">{{ unit }}</span><span class="ft-sub">systemd</span></td>
+        <td class="ft-status"><span class="child-status status-muted"><span class="status-dot" aria-hidden="true"></span>Ignored</span></td>
+        <td class="sd-text"></td>
+        <td class="sd-act"><form method="post" action="{% url 'fleet:failed_service' server.pk %}">{% csrf_token %}<input type="hidden" name="unit" value="{{ unit }}"><button class="btn btn-sm btn-outline-secondary" name="watch" value="1">Watch again<span class="visually-hidden"> {{ unit }}</span></button></form></td></tr>
+    {% endfor %}{% endif %}
     </tbody>
   </table>
 </section>
@@ -149,12 +170,21 @@
     {% for d in server.disks %}
       <tr>
         <td class="ft-name fw-semibold">{{ d.mount }}</td>
-        <td class="sd-meter">{% meter d.percent d.mount %}</td>
-        <td class="sd-text">{% if d.used and d.total %}{{ d.total|sub:d.used|filesizeformat }} of {% endif %}{{ d.total|filesizeformat }}</td>
+        <td class="sd-meter">{% meter d.percent d.mount server.disk_limit %}</td>
+        <td class="sd-text">{% if d.used and d.total %}{{ d.total|sub:d.used|filesizeformat }} of {% endif %}{{ d.total|filesizeformat }}{% if d.inodes_percent >= 70 %}<span class="ft-sub{% if d.inodes_percent >= server.disk_limit %} text-critical{% endif %}">{{ d.inodes_percent|floatformat:0 }}% of its file limit used</span>{% endif %}</td>
       </tr>
     {% empty %}<tr class="ft-none"><td colspan="3">No disk data yet.</td></tr>{% endfor %}
     </tbody>
+    {% with smart=server.health_facts.smart %}{% if smart.disks %}
+    <tbody>
+      <tr class="ft-group"><th scope="rowgroup" colspan="3">Drive health</th></tr>
+      {% for d in smart.disks %}<tr>
+        <td class="ft-name"><span class="fw-semibold">{{ d.device }}</span>{% if d.model %}<span class="ft-sub">{{ d.model }}</span>{% endif %}</td>
+        <td class="ft-status"><span class="child-status status-{% if d.ok %}good{% else %}critical{% endif %}"><span class="status-dot" aria-hidden="true"></span>{% if d.ok %}Healthy{% else %}Failing{% endif %}</span>{% if d.temp is not None %}<span class="ft-sub">{{ d.temp|floatformat:0 }}°C</span>{% endif %}</td>
+        <td class="sd-text">{{ d.notes|capfirst }}</td></tr>{% endfor %}
+    </tbody>{% endif %}{% endwith %}
   </table>
+  {% if server.supports_health and not server.health_facts.smart.disks %}<p class="sd-note">{% if not server.health_helper_on %}See if the drives themselves are healthy: <code>sudo smctl health on</code>{% elif server.health_facts.smart.state == "missing" %}To see drive health, install <code>smartmontools</code> on the server.{% elif server.health_facts.smart %}Drive health isn't available on this server. That's usual for virtual machines.{% else %}Drive health arrives with the next hourly check.{% endif %}</p>{% endif %}
 </section>
 {% endpartialdef %}
 
@@ -185,20 +215,39 @@
   <section id="containers" class="anchor card ftable-card" aria-labelledby="containers-title">
     <div class="ploc-head"><h2 class="section-title" id="containers-title">Containers</h2></div>
     <table class="table table-hover align-middle ftable">
-      <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">CPU</th><th scope="col">Memory</th></tr></thead>
+      <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">CPU</th><th scope="col">Memory</th>{% if can_operate and server.can_control_containers %}<th><span class="visually-hidden">Actions</span></th>{% endif %}</tr></thead>
       <tbody>{% for c in inv.containers %}
         <tr>
           <td class="ft-name"><span class="fw-semibold">{{ c.name }}</span>{% if c.image %}<span class="ft-sub">{{ c.image }}</span>{% endif %}</td>
-          <td class="ft-status">{% if c.state == "running" %}{% state "service" "up" %}{% else %}<span class="child-status status-muted"><span class="status-dot" aria-hidden="true"></span>{{ c.state|capfirst }}</span>{% endif %}</td>
+          <td class="ft-status">{% if c.state == "running" %}{% state "service" "up" %}{% else %}<span class="child-status status-muted"><span class="status-dot" aria-hidden="true"></span>{{ c.state|capfirst }}</span>{% endif %}{% if c.restarts %}<span class="ft-sub{% if c.restarts >= 5 %} text-critical{% endif %}">Restarted {{ c.restarts }} time{{ c.restarts|pluralize }} in the last hour</span>{% endif %}</td>
           <td class="sd-num" data-label="CPU">{% if c.cpu is not None %}{{ c.cpu|floatformat:1 }}%{% endif %}</td>
-          <td class="sd-num" data-label="Memory">{% if c.memory %}{{ c.memory|filesizeformat }}{% endif %}</td></tr>
+          <td class="sd-num" data-label="Memory">{% if c.memory %}{{ c.memory|filesizeformat }}{% endif %}</td>
+          {% if can_operate and server.can_control_containers %}<td class="sd-act">{% if c.image %}<div class="d-flex gap-2 justify-content-end">
+            <form hx-post="{% url 'operations:job_create' %}" hx-target="#log-output" hx-swap="innerHTML show:#logs:top"><input type="hidden" name="servers" value="{{ server.pk }}"><input type="hidden" name="action" value="tail_log"><input type="hidden" name="name" value="container:{{ c.name }}"><input type="hidden" name="lines" value="200"><button class="btn btn-sm btn-outline-secondary">Logs<span class="visually-hidden"> of {{ c.name }}</span></button></form>
+            <form hx-post="{% url 'operations:job_create' %}" hx-target="#action-output" hx-confirm="Restart container {{ c.name }} on {{ server.name }}?"><input type="hidden" name="servers" value="{{ server.pk }}"><input type="hidden" name="action" value="restart_container"><input type="hidden" name="name" value="{{ c.name }}"><button class="btn btn-sm btn-outline-secondary">Restart<span class="visually-hidden"> {{ c.name }}</span></button></form>
+          </div>{% endif %}</td>{% endif %}</tr>
       {% endfor %}</tbody>
     </table>
-    {% if not inv.containers.0.image %}<p class="sd-note">Show names, images and stopped containers: <code>sudo smctl docker enable</code></p>{% endif %}
+    {% if not inv.containers.0.image %}<p class="sd-note">Show names, images and stopped containers: <code>sudo smctl docker enable</code></p>{% elif can_operate and server.supports_health and not server.can_control_containers %}<p class="sd-note">Read logs and restart containers from here: <code>sudo smctl docker control on</code></p>{% endif %}
   </section>
   {% endif %}
 
-  {% if inv.temps or inv.gpus %}
+  {% if inv.gpus %}
+  <section id="gpus" class="anchor card ftable-card" aria-labelledby="gpus-title">
+    <div class="ploc-head"><h2 class="section-title" id="gpus-title">GPUs</h2></div>
+    <table class="table table-hover align-middle ftable">
+      <thead><tr><th scope="col">Name</th><th scope="col">Use</th><th scope="col">Memory</th><th scope="col">Temperature</th></tr></thead>
+      <tbody>{% for g in inv.gpus %}
+        <tr><td class="ft-name fw-semibold">{{ g.name }}</td>
+          <td class="sd-num" data-label="Use">{% if g.util is not None %}{{ g.util|floatformat:0 }}%{% endif %}</td>
+          <td class="sd-num" data-label="Memory">{% if g.mem_total %}{{ g.mem_used|filesizeformat }} of {{ g.mem_total|filesizeformat }}{% endif %}</td>
+          <td class="sd-num" data-label="Temperature">{% if g.temp is not None %}{{ g.temp|floatformat:0 }}°C{% endif %}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  {% if inv.temps %}
   <section id="hardware" class="anchor card ftable-card" aria-labelledby="hardware-title">
     <div class="ploc-head"><h2 class="section-title" id="hardware-title">Temperatures</h2></div>
     <table class="table table-hover align-middle ftable">
@@ -208,10 +257,6 @@
         <tr><td class="ft-name fw-semibold">{{ t.sensor }}</td>
           <td class="sd-num" data-label="Now"><span{% if t.high and t.current >= t.high %} class="text-critical"{% endif %}>{{ t.current|floatformat:0 }}°C</span></td>
           <td class="sd-num" data-label="Limit">{% if t.high %}{{ t.high|floatformat:0 }}°C{% endif %}</td></tr>
-      {% endfor %}
-      {% for g in inv.gpus %}
-        <tr><td class="ft-name"><span class="fw-semibold">{{ g.name }}</span><span class="ft-sub">{{ g.util|floatformat:0 }}% busy, {{ g.mem_used|filesizeformat }} of {{ g.mem_total|filesizeformat }}</span></td>
-          <td class="sd-num" data-label="Now">{{ g.temp|floatformat:0 }}°C</td><td class="sd-num" data-label="Limit"></td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -247,7 +292,7 @@
       {% if not server.supports_tasks %}
       <tr class="ft-none"><td colspan="2">{% if can_admin %}<a href="{% url 'fleet:server_enroll' server.pk %}">Upgrade this server's agent</a>{% else %}Upgrade this server's agent{% endif %} to 2.3 to update packages, clean up and reboot from here. Then run <code>sudo smctl tasks on</code>.</td></tr>
       {% else %}{% for t in server_tasks %}
-      <tr><td class="ft-name"><span class="fw-semibold">{{ t.task.label }}</span><span class="ft-sub">{% if t.enabled %}{{ t.task.description }}{% else %}Off. Turn it on with <code>sudo smctl tasks on {{ t.task.key }}</code>{% endif %}</span></td>
+      <tr><td class="ft-name"><span class="fw-semibold">{{ t.task.label }}</span><span class="ft-sub">{% if t.enabled %}{% if t.task.key == "upgrade" and server.updates.count %}{{ server.updates.count }} waiting. {% endif %}{{ t.task.description }}{% else %}Off. Turn it on with <code>sudo smctl tasks on {{ t.task.key }}</code>{% endif %}</span></td>
         <td class="sd-act">{% if t.enabled %}<form hx-post="{% url 'operations:job_create' %}" hx-target="#action-output"{% if t.confirm %} hx-confirm="{{ t.confirm }}"{% endif %}><input type="hidden" name="servers" value="{{ server.pk }}"><input type="hidden" name="action" value="_task:{{ t.task.key }}"><button class="btn btn-sm {% if t.task.key == 'reboot' %}btn-outline-danger{% else %}btn-outline-secondary{% endif %}">Run<span class="visually-hidden"> {{ t.task.label }}</span></button></form>{% endif %}</td></tr>
       {% endfor %}{% endif %}
     </tbody>
@@ -287,20 +332,73 @@
 
 <section id="logs" class="anchor card ftable-card" aria-labelledby="logs-title">
   <div class="ploc-head set-head"><h2 class="section-title" id="logs-title">Logs</h2></div>
-  {% if server.log_names or server.can_follow_logs and server.journal_services %}
+  {% if server.log_names or server.can_follow_logs and server.journal_services or server.can_control_containers %}
   <form class="log-form-row sd-logs" hx-post="{% url 'operations:job_create' %}" hx-target="#log-output">
     <input type="hidden" name="servers" value="{{ server.pk }}">
     <select class="form-select" name="name" aria-label="Log">
       {% if server.log_names %}<optgroup label="Log files">{% for n in server.log_names %}<option>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
-      {% if server.can_follow_logs and server.journal_services %}<optgroup label="Service journals (Follow)">{% for n in server.journal_services %}<option value="journal:{{ n }}">{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+      {% if server.can_follow_logs and server.journal_services %}<optgroup label="Service journals (Follow{% if server.can_search_logs %} or Search{% endif %})">{% for n in server.journal_services %}<option value="journal:{{ n }}">{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+      {% if server.can_control_containers and server.container_names %}<optgroup label="Containers">{% for n in server.container_names %}<option value="container:{{ n }}">{{ n }}</option>{% endfor %}</optgroup>{% endif %}
     </select>
     {% if server.can_follow_logs %}<input class="form-control" type="search" name="filter" maxlength="200" placeholder="Only lines containing" aria-label="Only lines containing">{% endif %}
+    {% if server.can_search_logs %}<button class="btn btn-outline-secondary" name="action" value="log_search" title="The newest lines containing this text, from the whole log">Search</button>{% endif %}
     <div class="input-suffix"><input class="form-control" style="width: 7.5rem" type="number" name="lines" value="200" min="1" max="2000" aria-label="Lines"><span>lines</span></div>
     <button class="btn btn-outline-secondary" name="action" value="tail_log">Show</button>
     {% if server.can_follow_logs %}<button class="btn btn-outline-secondary text-nowrap" name="action" value="tail_follow" title="Stream new lines for up to 10 minutes">Follow live</button>{% endif %}
   </form>
   <div id="log-output" class="sd-output"></div>
+  {% if server.can_watch_logs and can_admin or log_rules %}
+  <table class="table table-hover align-middle ftable">
+    <tbody>
+      <tr class="ft-group"><th scope="rowgroup" colspan="3">Alerts on log lines</th></tr>
+      {% for r in log_rules %}<tr>
+        <td class="ft-name"><span class="fw-semibold text-wrap-any">{{ r.text }}</span><span class="ft-sub">{{ r.threshold }} time{{ r.threshold|pluralize }} in {{ r.minutes }} min, in {{ r.log }}</span></td>
+        <td class="sd-text">{% if r.log not in server.log_names %}This log isn't declared any more{% elif r.last_count is None %}Not counted yet{% else %}{{ r.last_count }} at the last report{% if r.last_sample %}<span class="ft-sub text-wrap-any">Last: {{ r.last_sample }}</span>{% endif %}{% endif %}</td>
+        <td class="sd-act">{% if can_admin %}<form method="post" action="{% url 'fleet:log_rule_delete' server.pk r.pk %}" data-confirm="Stop alerting about “{{ r.text }}”?">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Remove<span class="visually-hidden"> {{ r.text }}</span></button></form>{% endif %}</td></tr>
+      {% empty %}<tr class="ft-none"><td colspan="3">None yet. For example: when “ERROR” appears 20 times in 5 minutes.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% if server.can_watch_logs and can_admin %}
+  <form class="log-form-row sd-logs" method="post" action="{% url 'fleet:log_rule_create' server.pk %}">{% csrf_token %}
+    <select class="form-select" name="log" aria-label="Log to watch">{% for n in server.log_names %}<option>{{ n }}</option>{% endfor %}</select>
+    <input class="form-control" name="text" maxlength="200" required placeholder="Lines containing" aria-label="Lines containing">
+    <div class="input-suffix"><input class="form-control" style="width: 7.5rem" type="number" name="threshold" value="20" min="1" aria-label="Times"><span>times</span></div>
+    <div class="input-suffix"><input class="form-control" style="width: 7.5rem" type="number" name="minutes" value="5" min="1" max="1440" aria-label="In minutes"><span>min</span></div>
+    <button class="btn btn-outline-secondary">Add alert</button>
+  </form>{% endif %}
+  {% endif %}
   {% else %}<p class="sd-note">No logs yet. On the server, run <code>sudo smctl log add app /var/log/app.log</code></p>{% endif %}
+</section>
+{% endif %}
+
+{% if can_admin and server.supports_health %}
+<section id="security" class="anchor card ftable-card" aria-labelledby="security-title">
+  <div class="ploc-head"><h2 class="section-title" id="security-title">Security</h2>{% if server.security_on %}<p class="ft-sub mb-0">Only Owners and Admins see this. Sign-ins are kept for {{ sign_in_days }} days.</p>{% endif %}</div>
+  {% if not server.security_on %}<p class="sd-note">See open ports, SSH sign-ins and the firewall. On the server, run <code>sudo smctl security on</code></p>
+  {% else %}{% with x=server.security_facts %}{% if not x %}<p class="sd-note">Arrives with the next hourly check.</p>{% else %}
+  <table class="table align-middle ftable ft-pairs"><tbody>
+    <tr><th scope="row">Firewall</th><td>{% if x.firewall.on %}On{% elif x.firewall.on is None %}None found{% else %}<span class="text-warning-ink">Off</span>{% endif %}</td><td>{{ x.firewall.name }}</td></tr>
+    {% if x.failed is not None %}<tr><th scope="row">Failed sign-ins</th><td>{{ x.failed }}</td><td>In the last 24 hours</td></tr>{% endif %}
+  </tbody></table>
+  <table class="table table-hover align-middle ftable">
+    <tbody>
+      <tr class="ft-group"><th scope="rowgroup" colspan="3">Open ports</th></tr>
+      {% for p in x.ports %}<tr>
+        <td class="ft-name fw-semibold">{{ p.port }}{% if p.proto == "udp" %} (UDP){% endif %}</td>
+        <td class="sd-text">{{ p.process }}</td>
+        <td class="sd-text">{% if p.public %}Open to the network{% else %}This server only{% endif %}</td></tr>
+      {% empty %}<tr class="ft-none"><td colspan="3">{% if x.ports is None %}Not available on this server.{% else %}None.{% endif %}</td></tr>{% endfor %}
+    </tbody>
+    <tbody>
+      <tr class="ft-group"><th scope="rowgroup" colspan="3">SSH sign-ins</th></tr>
+      {% for s in ssh_sign_ins %}<tr>
+        <td class="ft-name"><span class="fw-semibold">{{ s.user }}</span><span class="ft-sub">{{ s.method }}</span></td>
+        <td class="sd-text">{{ s.address }}</td>
+        <td class="ft-seen">{{ s.at|ago }}</td></tr>
+      {% empty %}<tr class="ft-none"><td colspan="3">None recorded.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% endif %}{% endwith %}{% endif %}
 </section>
 {% endif %}
 

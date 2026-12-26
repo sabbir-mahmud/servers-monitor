@@ -132,7 +132,7 @@ docker system df
         "backups",
         "database",
         "PostgreSQL backup",
-        "Dump a database every night to a local folder and keep 14 days of copies.",
+        "Dump a database every night, keep 14 days of copies, and store them off the server too.",
         "script",
         {
             "cron": "0 2 * * *",
@@ -142,12 +142,22 @@ set -euo pipefail
 DB="app"
 DIR="/var/backups/postgres"
 KEEP_DAYS=14
+# Also keep a copy away from this server ("yes" after: sudo smctl storage set)
+OFFSITE="no"
+# A Heartbeat monitor with this name alerts you when a night is missed (or leave empty)
+HEARTBEAT=""
 
 mkdir -p "$DIR"
 FILE="$DIR/$DB-$(date +%Y%m%d-%H%M).sql.gz"
 pg_dump --no-owner "$DB" | gzip > "$FILE"
 echo "Saved $FILE ($(du -h "$FILE" | cut -f1))"
 find "$DIR" -name "$DB-*.sql.gz" -mtime +"$KEEP_DAYS" -print -delete
+if [ "$OFFSITE" = "yes" ]; then
+  smctl storage put "$FILE" "postgres/$(hostname)/$(basename "$FILE")"
+else
+  echo "Kept on this server only: if its disk dies, so does this backup."
+fi
+[ -z "$HEARTBEAT" ] || smctl ping "$HEARTBEAT"
 """),
         },
         needs="sudo smctl shell on; the agent user can read the database (~/.pgpass or a peer role) and write the folder",
@@ -167,12 +177,22 @@ set -euo pipefail
 DB="app"
 DIR="/var/backups/mysql"
 KEEP_DAYS=14
+# Also keep a copy away from this server ("yes" after: sudo smctl storage set)
+OFFSITE="no"
+# A Heartbeat monitor with this name alerts you when a night is missed (or leave empty)
+HEARTBEAT=""
 
 mkdir -p "$DIR"
 FILE="$DIR/$DB-$(date +%Y%m%d-%H%M).sql.gz"
 mysqldump --single-transaction --quick --routines "$DB" | gzip > "$FILE"
 echo "Saved $FILE ($(du -h "$FILE" | cut -f1))"
 find "$DIR" -name "$DB-*.sql.gz" -mtime +"$KEEP_DAYS" -print -delete
+if [ "$OFFSITE" = "yes" ]; then
+  smctl storage put "$FILE" "mysql/$(hostname)/$(basename "$FILE")"
+else
+  echo "Kept on this server only: if its disk dies, so does this backup."
+fi
+[ -z "$HEARTBEAT" ] || smctl ping "$HEARTBEAT"
 """),
         },
         needs="sudo smctl shell on; credentials in the agent user's ~/.my.cnf; the folder writable",
@@ -192,15 +212,56 @@ set -euo pipefail
 SRC="/var/www/app/uploads"
 DIR="/var/backups/files"
 KEEP_DAYS=7
+# Also keep a copy away from this server ("yes" after: sudo smctl storage set)
+OFFSITE="no"
+# A Heartbeat monitor with this name alerts you when a night is missed (or leave empty)
+HEARTBEAT=""
 
 mkdir -p "$DIR"
 FILE="$DIR/$(basename "$SRC")-$(date +%Y%m%d-%H%M).tar.gz"
 tar -czf "$FILE" -C "$(dirname "$SRC")" "$(basename "$SRC")"
 echo "Saved $FILE ($(du -h "$FILE" | cut -f1))"
 find "$DIR" -name "$(basename "$SRC")-*.tar.gz" -mtime +"$KEEP_DAYS" -print -delete
+if [ "$OFFSITE" = "yes" ]; then
+  smctl storage put "$FILE" "files/$(hostname)/$(basename "$FILE")"
+else
+  echo "Kept on this server only: if its disk dies, so does this backup."
+fi
+[ -z "$HEARTBEAT" ] || smctl ping "$HEARTBEAT"
 """),
         },
         needs="sudo smctl shell on; the agent user can read the folder and write the backup folder",
+    ),
+    Template(
+        "postgres-restore",
+        "backups",
+        "refresh",
+        "PostgreSQL restore",
+        "Download a backup from off-site storage into a new database. Yours isn't touched.",
+        "script",
+        {
+            "body": _script("""
+set -euo pipefail
+# Change these:
+DB="app"
+# Which server's backup, and which one: empty is the newest. List them: smctl storage list postgres/
+SERVER="$(hostname)"
+KEY=""
+
+[ -n "$KEY" ] || KEY="$(smctl storage latest "postgres/$SERVER/$DB-20")"
+NEW="${DB}_restored_$(date +%Y%m%d_%H%M)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+echo "Restoring $KEY into $NEW"
+smctl storage get "$KEY" "$TMP/dump.sql.gz"
+createdb "$NEW"
+gunzip -c "$TMP/dump.sql.gz" | psql --quiet --set ON_ERROR_STOP=1 --output /dev/null "$NEW"
+echo "Tables restored:"
+psql --tuples-only "$NEW" -c "select count(*) from pg_stat_user_tables"
+echo "Check it, then point your app at $NEW or rename it. Remove it with: dropdb $NEW"
+"""),
+        },
+        needs="sudo smctl shell on; sudo smctl storage set; a database role that may create databases",
     ),
     # ----------------------------------------------------------------------- checks
     Template(

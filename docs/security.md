@@ -51,8 +51,18 @@ credentials and run `sudo smctl connect` to upgrade them.
   to (after DNS, and on every redirect), and never receives secret request headers (relay
   messages are signed, not encrypted; the form refuses headers on agent-checked monitors).
   Probe results only count for monitors that list that server.
-- **Live log follow** only follows logs declared in `[logs]` and journals of declared
-  `systemd` services, for at most 10 minutes, with output bounded like any command.
+- **Live log follow and search** only read logs declared in `[logs]`, journals of declared
+  `systemd` services and, if allowed, container logs. Follow lasts at most 10 minutes; search
+  takes plain text, never a pattern, and stops after 30 seconds or 200 lines.
+- **Container logs and restart** have their own switch, `sudo smctl docker control on`. The
+  agent refuses them without it, even for a correctly signed command.
+- **The hourly root job** (`smctl health on`, `smctl security on`) runs fixed commands, takes
+  nothing from the dashboard, and writes to a folder the agent can read but not change, so a
+  compromised agent can't redirect what root writes.
+- **SSH sign-ins** are personal data. They're opt-in per server, visible only to Owners and
+  Admins, deleted after 30 days, and never named in alerts.
+- **Backup storage keys** stay on the server in a file readable by root and the agent's user,
+  and never reach the dashboard. Give each server a key limited to its bucket.
 - Root-level actions get one exact-command `NOPASSWD` sudo rule each, validated with `visudo`.
   Unit names and arguments are restricted so they can't widen a rule.
 - The agent refuses unencrypted Redis connections unless explicitly allowed for local

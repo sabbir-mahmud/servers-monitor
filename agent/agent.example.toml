@@ -29,6 +29,17 @@ inventory = true
 # root systemd unit that re-checks every request). `sudo smctl remote-upgrade on`.
 remote_upgrade = false
 
+# Disk health and fresh package lists, collected hourly by a root timer that `smctl` sets
+# up; the agent only reads the result. `sudo smctl health on`.
+# [health]
+# enabled = true
+# Open ports, SSH sign-ins and the firewall's state, the same way. `sudo smctl security on`.
+# [security]
+# enabled = true
+# [docker]
+# names = true      # `sudo smctl docker enable`: names and stopped containers
+# control = true    # `sudo smctl docker control on`: container logs and restart
+
 # ---------------------------------------------------------------- services
 # kind: systemd | docker | pm2 | process | http
 # unit: systemd unit / container name / pm2 app name / process-name substring / URL (http)

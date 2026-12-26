@@ -69,7 +69,8 @@ def clean_inventory(inv) -> dict:
         "containers": [
             {"id": _str(c.get("id"), 12), "name": _str(c.get("name"), 80), "image": _str(c.get("image"), 120),
              "state": _str(c.get("state"), 20), "cpu": _num(c.get("cpu"), lo=0, hi=100_000),
-             "memory": _num(c.get("memory"), lo=0, integer=True)}
+             "memory": _num(c.get("memory"), lo=0, integer=True),
+             "restarts": _num(c.get("restarts"), lo=0, hi=10**6, integer=True)}
             for c in _list(inv.get("containers"), 50)
         ],
         "processes": {"cpu": [proc(p) for p in _list(procs.get("cpu"), 10)],
@@ -87,6 +88,60 @@ def clean_inventory(inv) -> dict:
             for g in _list(inv.get("gpus"), 8)
         ],
     }  # fmt: skip
+
+
+def _size(value):
+    return _num(value, lo=0, hi=2**60, integer=True)
+
+
+def clean_health(raw) -> dict:
+    """Swap, disk speed and failed services (agent 2.5+), in every report."""
+    if not isinstance(raw, dict) or not raw:
+        return {}
+    swap = raw.get("swap") if isinstance(raw.get("swap"), dict) else {}
+    io = raw.get("io") if isinstance(raw.get("io"), dict) else {}
+    failed = raw.get("failed")
+    return {
+        "swap": {"total": _size(swap.get("total")), "used": _size(swap.get("used"))},
+        "io": {"read_bps": _num(io.get("read_bps"), lo=0), "write_bps": _num(io.get("write_bps"), lo=0)},
+        "failed": [_str(u, 200) for u in failed[:30] if isinstance(u, str) and u]
+        if isinstance(failed, list) else None,
+    }  # fmt: skip
+
+
+def clean_slow(raw) -> dict | None:
+    """Pending updates, disk health and the security view: only in some reports. None: not
+    in this one."""
+    if not isinstance(raw, dict):
+        return None
+    out: dict = {"updates": None, "smart": None, "security": None}
+    if isinstance(u := raw.get("updates"), dict):
+        names = u.get("names") if isinstance(u.get("names"), list) else []
+        out["updates"] = {"count": _num(u.get("count"), lo=0, hi=100_000, integer=True) or 0,
+                          "security": _num(u.get("security"), lo=0, hi=100_000, integer=True),
+                          "names": [_str(n, 80) for n in names[:20] if isinstance(n, str)]}  # fmt: skip
+    if isinstance(s := raw.get("smart"), dict):
+        out["smart"] = {
+            "state": s.get("state") if s.get("state") in ("ok", "missing", "none") else "none",
+            "disks": [{"device": _str(d["device"], 60), "model": _str(d.get("model"), 80), "ok": d.get("ok") is True,
+                       "notes": _str(d.get("notes"), 200), "temp": _num(d.get("temp"), lo=-100, hi=300)}
+                      for d in _list(s.get("disks"), 32) if d.get("device")],
+        }  # fmt: skip
+    if isinstance(x := raw.get("security"), dict):
+        wall = x.get("firewall") if isinstance(x.get("firewall"), dict) else {}
+        out["security"] = {
+            "ports": [{"port": _num(p.get("port"), lo=0, hi=65535, required=True, integer=True),
+                       "proto": "udp" if p.get("proto") == "udp" else "tcp",
+                       "process": _str(p.get("process"), 40), "public": p.get("public") is True}
+                      for p in _list(x.get("ports"), 80)] if isinstance(x.get("ports"), list) else None,
+            "logins": [{"at": _num(n.get("at"), lo=0, hi=2**33, required=True, integer=True),
+                        "user": _str(n.get("user"), 64), "address": _str(n.get("address"), 45),
+                        "method": _str(n.get("method"), 30)} for n in _list(x.get("logins"), 50)],
+            "failed": _num(x.get("failed"), lo=0, hi=10**9, integer=True),
+            "firewall": {"name": _str(wall.get("name"), 20),
+                         "on": wall.get("on") if isinstance(wall.get("on"), bool) else None},
+        }  # fmt: skip
+    return out
 
 
 def clean_report(data) -> dict:
@@ -123,6 +178,7 @@ def clean_report(data) -> dict:
                     "total": _num(d.get("total"), lo=0, integer=True),
                     "used": _num(d.get("used"), lo=0, integer=True),
                     "percent": _pct(d.get("percent"), required=False),
+                    "inodes_percent": _pct(d.get("inodes_percent"), required=False),
                 }
             )
 
@@ -177,6 +233,8 @@ def clean_report(data) -> dict:
             ],
         },
         "inventory": clean_inventory(data.get("inventory")),
+        "health": clean_health(data.get("health")),
+        "slow": clean_slow(data.get("slow")),
     }
 
 

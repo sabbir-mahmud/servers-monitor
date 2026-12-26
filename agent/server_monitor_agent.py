@@ -52,7 +52,7 @@ from pathlib import Path
 
 import psutil
 
-VERSION = "2.4.0"
+VERSION = "2.5.0"
 NET_TIMEOUT = 20  # seconds for a single non-blocking Redis round trip
 MAX_BLOCK = 120  # longest BLPOP wait (Upstash holds 110 s+); heartbeats go between waits
 MAX_CHUNK = 60 * 1024  # main accepts 64 KiB per progress message
@@ -126,6 +126,11 @@ class Config:
     # Run HTTP/TCP checks the dashboard assigns (agents as uptime probes; opt-in).
     probes: bool = False
     docker_names: bool = False  # `smctl docker enable` gives the agent docker access
+    docker_control: bool = False  # container logs and restart (`smctl docker control on`)
+    # Root's hourly `smctl collect` (disk health, fresh package lists / ports, sign-ins).
+    # The agent only reads the file it leaves; these say what the server opted in to.
+    health: bool = False
+    security: bool = False
     report_interval: int = 120
     max_concurrent_commands: int = 2
     disk_mounts: list[str] = field(default_factory=list)
@@ -156,7 +161,12 @@ def package_manager() -> str:
     return ""
 
 
-BUILTIN_NAMES = {"tail_log", "tail_follow", "restart_service", "shell", "_upgrade", "_task",
+# Written by root's `smctl collect`; its folder is root's, so the agent can't tamper with it.
+HEALTH_FILE = Path("/var/lib/server-monitor-health/health.json")
+HEALTH_MAX_AGE = 3 * 3600  # older: the helper stopped, so don't present it as current
+SLOW_EVERY = 3600  # facts that rarely change ride along hourly, or as soon as they do
+
+BUILTIN_NAMES = {"log_search", "restart_container", "tail_log", "tail_follow", "restart_service", "shell", "_upgrade", "_task",
                  "_deploy"}  # fmt: skip
 BRANCH_RE = re.compile(r"^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$")
 USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
@@ -222,6 +232,9 @@ def load_config(path: str | Path) -> Config:
         remote_upgrade=bool(agent.get("remote_upgrade", False)),
         probes=bool(raw.get("probes", {}).get("enabled", False)),
         docker_names=bool(raw.get("docker", {}).get("names", False)),
+        docker_control=bool(raw.get("docker", {}).get("control", False)),
+        health=bool(raw.get("health", {}).get("enabled", False)),
+        security=bool(raw.get("security", {}).get("enabled", False)),
     )
     tasks = raw.get("tasks", {}).get("enabled", [])
     if not isinstance(tasks, list) or any(t not in TASKS for t in tasks):
@@ -302,6 +315,24 @@ def _run(argv: list[str], timeout: float = 5.0) -> tuple[int, str]:
         return 126, str(exc)
 
 
+def inodes_percent(mount: str) -> float | None:
+    """How much of the filesystem's file limit is used. None where there isn't one (btrfs)."""
+    try:
+        st = os.statvfs(mount)
+    except OSError:
+        return None
+    if not st.f_files:
+        return None
+    return round(100 * (st.f_files - st.f_ffree) / st.f_files, 1)
+
+
+LAYERED_DISK_RE = re.compile(r"^(dm-|md|loop|ram|zram|sr|fd|nbd)")
+
+
+def is_whole_disk(name: str, sys_block: str = "/sys/block") -> bool:
+    return not LAYERED_DISK_RE.match(name) and os.path.exists(f"{sys_block}/{name}")
+
+
 def _primary_address() -> str:
     """The IP this host uses for outbound traffic (no packet is sent: UDP connect only)."""
     try:
@@ -317,6 +348,12 @@ class Collector:
         self.cfg = cfg
         self._last_net: tuple[float, int, int] | None = None
         self._versions: dict[str, tuple[float, str]] = {}
+        self._last_io: tuple[float, int, int] | None = None
+        self._restarts: dict[str, deque] = {}  # container -> (when, its restart count)
+        self._slow: dict = {}
+        self._slow_mark: tuple | None = None  # what _slow was read from
+        self._slow_sent: tuple[str, float] | None = None
+        self._slow_busy = threading.Lock()
         psutil.cpu_percent(interval=None)  # prime: the first reading is always 0.0
 
     def host(self) -> dict:
@@ -346,10 +383,117 @@ class Collector:
             if key in seen:  # bind mounts of the same device
                 continue
             seen.add(key)
-            out.append(
-                {"mount": mount, "total": usage.total, "used": usage.used, "percent": usage.percent}
-            )
+            row = {"mount": mount, "total": usage.total, "used": usage.used,
+                   "percent": usage.percent}  # fmt: skip
+            if (inodes := inodes_percent(mount)) is not None:
+                row["inodes_percent"] = inodes
+            out.append(row)
         return out[:32]
+
+    def disk_io(self) -> dict | None:
+        """Bytes read and written per second since the last report, on whole physical
+        disks (partitions, LVM and RAID layers would count the same bytes again)."""
+        try:
+            counters = psutil.disk_io_counters(perdisk=True) or {}
+        except (OSError, RuntimeError):
+            return None
+        whole = [c for name, c in counters.items() if is_whole_disk(name)]
+        if not whole:
+            return None
+        now = time.monotonic()
+        read, written = sum(c.read_bytes for c in whole), sum(c.write_bytes for c in whole)
+        prev, self._last_io = self._last_io, (now, read, written)
+        if prev is None or now <= prev[0]:
+            return None
+        dt = now - prev[0]
+        return {"read_bps": max(0.0, (read - prev[1]) / dt),
+                "write_bps": max(0.0, (written - prev[2]) / dt)}  # fmt: skip
+
+    def failed_units(self) -> list[str] | None:
+        """Every systemd service in the failed state, declared or not. None: can't tell."""
+        if not shutil.which("systemctl"):
+            return None
+        code, text = _run(["systemctl", "list-units", "--state=failed", "--type=service",
+                           "--no-legend", "--plain", "--no-pager"])  # fmt: skip
+        if code != 0:
+            return None
+        names = [ln.split()[0] for ln in text.splitlines() if ln.strip()]
+        return sorted(n.removesuffix(".service")[:200] for n in names if n.endswith(".service"))[
+            :30
+        ]
+
+    def health(self) -> dict:
+        swap = None
+        try:
+            s = psutil.swap_memory()
+            swap = {"total": s.total, "used": s.used}
+        except (OSError, RuntimeError):
+            pass
+        return {"swap": swap, "io": self.disk_io(), "failed": self.failed_units()}
+
+    # ------------------------------------------------------------- slow facts
+    def refresh_slow(self) -> None:
+        """Pending updates, disk health and the security view: from root's helper file if
+        it's on, otherwise what an ordinary user can tell (package lists already here)."""
+        try:
+            st = HEALTH_FILE.stat()
+            fresh = time.time() - st.st_mtime < HEALTH_MAX_AGE
+        except OSError:
+            st, fresh = None, False
+        if fresh:
+            mark = ("file", st.st_mtime_ns)
+            if mark == self._slow_mark:
+                return
+            try:
+                data = json.loads(HEALTH_FILE.read_text()) if st.st_size < 512 * 1024 else None
+            except (OSError, ValueError):
+                data = None
+        else:
+            mark = ("own", int(time.monotonic() // SLOW_EVERY))
+            if mark == self._slow_mark:
+                return
+            code, text = _run([SMCTL_BIN, "collect", "--print"], timeout=90)
+            try:
+                data = json.loads(text) if code == 0 else None
+            except ValueError:
+                data = None
+        self._slow_mark = mark
+        data = data if isinstance(data, dict) else {}
+        self._slow = {k: data[k] for k in ("updates", "smart", "security") if k in data}
+
+    def _refresh_in_background(self) -> None:
+        if not self._slow_busy.acquire(blocking=False):
+            return  # still running from last time
+
+        def work():
+            try:
+                self.refresh_slow()
+            except Exception:  # never let a side fact stop the reports
+                log.exception("Could not collect updates and disk health")
+            finally:
+                self._slow_busy.release()
+
+        threading.Thread(target=work, name="slow-facts", daemon=True).start()
+
+    def slow_facts(self) -> dict | None:
+        """The slow facts if they changed or an hour passed, else None (the dashboard keeps
+        the last ones): a heartbeat stays small."""
+        self._refresh_in_background()
+        if self._slow_mark is None:
+            return None  # nothing collected yet
+        facts, now = self._slow, time.monotonic()
+        digest = hashlib.sha256(json.dumps(facts, sort_keys=True).encode()).hexdigest()
+        if (
+            self._slow_sent
+            and self._slow_sent[0] == digest
+            and now - self._slow_sent[1] < SLOW_EVERY
+        ):
+            return None
+        self._slow_sent = (digest, now)
+        return facts
+
+    def slow_not_sent(self) -> None:
+        self._slow_sent = None
 
     def network(self) -> tuple[float | None, float | None]:
         now = time.monotonic()
@@ -543,7 +687,31 @@ class Collector:
                         parts[0][:12], {"id": parts[0][:12], "cpu": None, "memory": None}
                     )
                     row.update(name=parts[1][:80], image=parts[2][:120], state=parts[3][:20])
+            self._count_restarts(found)
         return sorted(found.values(), key=lambda c: c["name"])[:50]
+
+    def _count_restarts(self, found: dict) -> None:
+        """Adds `restarts`: how often Docker restarted each container in the last hour."""
+        ids = list(found)[:50]
+        if not ids:
+            return
+        code, text = _run(["docker", "inspect", "--format", "{{.Id}}\t{{.RestartCount}}", *ids],
+                          timeout=10)  # fmt: skip
+        now, seen = time.monotonic(), {}
+        for line in text.splitlines():  # some may have gone meanwhile: use the lines we got
+            cid, _, count = line.partition("\t")
+            if not count.strip().isdigit() or cid[:12] not in found:
+                continue
+            history = self._restarts.get(cid[:12]) or deque()
+            count = int(count)
+            if history and count < history[-1][1]:
+                history.clear()  # started by hand: Docker counts from zero again
+            history.append((now, count))
+            while len(history) > 1 and now - history[1][0] >= 3600:
+                history.popleft()
+            seen[cid[:12]] = history
+            found[cid[:12]]["restarts"] = count - history[0][1]
+        self._restarts = seen
 
     def inventory(self) -> dict:
         if not self.cfg.inventory:
@@ -555,6 +723,9 @@ class Collector:
         return {
             "features": FEATURES
             + (["remote_upgrade"] if self.cfg.remote_upgrade else [])
+            + (["container_control"] if self.cfg.docker_control and self.cfg.docker_names else [])
+            + (["health_helper"] if self.cfg.health else [])
+            + (["security"] if self.cfg.security else [])
             + (["probes"] if self.cfg.probes else []),
             "actions": [
                 {"name": a.name, "description": a.description, "timeout": a.timeout}
@@ -576,9 +747,12 @@ class Collector:
 
     def report(self) -> dict:
         disks = self.disks()
+        slow = self.slow_facts()
         return {
             "agent_version": VERSION,
             "host": self.host(),
+            "health": self.health(),
+            **({"slow": slow} if slow is not None else {}),
             "metrics": self.metrics(disks),
             "disks": disks,
             "services": self.services(),
@@ -615,6 +789,91 @@ def tail_file(path: str, lines: int) -> str:
     return "\n".join(data.decode("utf-8", errors="replace").splitlines()[-lines:]) + "\n"
 
 
+SEARCH_SECONDS = 30
+SEARCH_LINES = 200
+SEARCH_BYTES = 48 * 1024  # fits one message
+
+
+def search_file(path: str, query: str, limit: int = SEARCH_LINES,
+                seconds: float = SEARCH_SECONDS) -> str:  # fmt: skip
+    """The newest lines containing `query` (plain text, any case), read backwards from the
+    end so a huge log answers from its recent part first and stops in time."""
+    needle = query.encode().lower()
+    found: list[bytes] = []
+    size, carry, why = 0, b"", ""
+    deadline = time.monotonic() + seconds
+    with open(path, "rb") as fh:
+        pos = fh.seek(0, os.SEEK_END)
+        while pos > 0 and not why:
+            if time.monotonic() > deadline:
+                why = f"stopped after {seconds:.0f} s, older lines weren't searched"
+                break
+            step = min(1 << 20, pos)
+            pos -= step
+            fh.seek(pos)
+            block = fh.read(step) + carry
+            carry = b""
+            if pos > 0:  # its first line starts in the block before this one
+                first, _, block = block.partition(b"\n")
+                carry = first if len(first) < (4 << 20) else b""  # not text: don't pile it up
+            if needle not in block.lower():
+                continue
+            for line in reversed(block.split(b"\n")):
+                if needle not in line.lower():
+                    continue
+                line = line[:2000]
+                size += len(line) + 1
+                if size > SEARCH_BYTES or len(found) >= limit:
+                    why = "only the newest are shown"
+                    break
+                found.append(line)
+    if not found:
+        return f"No lines contain “{query}”" + (f" ({why})" if why else "") + ".\n"
+    text = b"\n".join(reversed(found)).decode("utf-8", errors="replace")
+    note = f"{len(found)} matching line{'s' if len(found) != 1 else ''}"
+    return f"{text}\n\n[agent] {note}{'; ' + why if why else ''}\n"
+
+
+CONTAINER_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+
+
+def _container(cfg: Config, args: dict) -> str:
+    if not (cfg.docker_control and cfg.docker_names):
+        raise Rejected("container logs and restart are off on this server "
+                       "(sudo smctl docker enable, then sudo smctl docker control on)")  # fmt: skip
+    name = str(args.get("name", ""))
+    if not CONTAINER_NAME_RE.match(name):
+        raise Rejected(f"{name!r} is not a container name")
+    return name
+
+
+def plan_search(cfg: Config, args: dict) -> Plan:
+    """Search a declared log, a declared service's journal or a container's log."""
+    query = str(args.get("query") or "")
+    if not query.strip() or len(query) > 200 or "\n" in query:
+        raise Rejected("search for 1 to 200 characters on one line")
+    name, source = str(args.get("name", "")), args.get("source")
+    nothing = f"No lines contain “{query}”.\n"
+    if source == "container":
+        argv = ["docker", "logs", "--timestamps", "--tail", "50000", _container(cfg, args)]
+        return Plan(argv=argv, timeout=SEARCH_SECONDS, line_filter=query, ignore_case=True,
+                    keep_lines=SEARCH_LINES, empty_output=nothing)  # fmt: skip
+    if source == "journal":
+        svc = cfg.services.get(name)
+        if svc is None or svc.kind != "systemd":
+            raise Rejected(f"{name!r} is not a declared systemd service")
+        argv = ["journalctl", f"--unit={svc.unit}", f"--grep={re.escape(query)}",
+                "--case-sensitive=no", f"--lines={SEARCH_LINES}", "--output=short-iso",
+                "--no-pager", "--quiet"]  # fmt: skip
+        return Plan(argv=argv, timeout=SEARCH_SECONDS, ok_codes=(0, 1), empty_output=nothing)
+    if name not in cfg.logs:
+        raise Rejected(f"log {name!r} is not declared in [logs]")
+    try:
+        return Plan(inline_output=search_file(cfg.logs[name], query))
+    except OSError as exc:
+        raise Rejected(f"cannot read {cfg.logs[name]}: {exc.strerror}") from exc
+
+
 @dataclass
 class Plan:
     argv: list[str] | None = None
@@ -629,6 +888,10 @@ class Plan:
     follow_file: str | None = None
     follow: bool = False
     line_filter: str = ""
+    ignore_case: bool = False  # line_filter matches any case
+    keep_lines: int = 0  # send only the last N lines, once it ends
+    ok_codes: tuple[int, ...] = (0,)
+    empty_output: str = ""  # said when it succeeds without printing anything
     stdin_data: bytes | None = None  # written to the process, then closed
 
 
@@ -680,6 +943,9 @@ def plan_follow(cfg: Config, args: dict) -> Plan:
         raise Rejected("seconds must be a number") from None
     line_filter = str(args.get("filter") or "")[:200]
     name = str(args.get("name", ""))
+    if args.get("source") == "container":
+        argv = ["docker", "logs", "--follow", "--tail", "20", _container(cfg, args)]
+        return Plan(argv=argv, timeout=seconds, follow=True, line_filter=line_filter)
     if args.get("source") == "journal":
         svc = cfg.services.get(name)
         if svc is None or svc.kind != "systemd":
@@ -762,6 +1028,17 @@ def plan_command(cfg: Config, action: str, args: dict, command_id: str = "") -> 
         return plan_follow(cfg, args)
     if action == "_upgrade":
         return Plan(detached_output=request_upgrade(cfg, command_id, args))
+    if action == "log_search":
+        return plan_search(cfg, args)
+    if action == "restart_container":
+        return Plan(argv=["docker", "restart", _container(cfg, args)], timeout=120)
+    if action == "tail_log" and args.get("source") == "container":
+        try:
+            lines = max(1, min(int(args.get("lines") or 200), MAX_TAIL_LINES))
+        except (TypeError, ValueError):
+            raise Rejected("lines must be a number") from None
+        argv = ["docker", "logs", "--timestamps", "--tail", str(lines), _container(cfg, args)]
+        return Plan(argv=argv, timeout=60, empty_output="The container hasn't logged anything.\n")
     if action == "tail_log":
         name = str(args.get("name", ""))
         if name not in cfg.logs:
@@ -1104,19 +1381,23 @@ class Executor:
         buf_lock = threading.Lock()
 
         wanted = plan.line_filter.encode()
+        if plan.ignore_case:
+            wanted = wanted.lower()
 
         def reader():
             for line in iter(proc.stdout.readline, b""):
-                if wanted and wanted not in line:
+                if wanted and wanted not in (line.lower() if plan.ignore_case else line):
                     continue
                 with buf_lock:
                     buffer.append(line)
+                    if plan.keep_lines and len(buffer) > plan.keep_lines:
+                        del buffer[0]
             proc.stdout.close()
 
         t = threading.Thread(target=reader, daemon=True)
         t.start()
         deadline = time.monotonic() + plan.timeout
-        timed_out = cancelled = False
+        timed_out = cancelled = said = False
         last_flush = time.monotonic()
 
         def drain() -> str:
@@ -1135,9 +1416,10 @@ class Executor:
                 self._kill(proc)
                 break
             time.sleep(0.2)
-            if time.monotonic() - last_flush >= FLUSH_EVERY:
+            if not plan.keep_lines and time.monotonic() - last_flush >= FLUSH_EVERY:
                 last_flush = time.monotonic()
                 if chunk := drain():
+                    said = True
                     self._post(cid, "running", chunk)
         proc.wait()
         t.join(timeout=5)
@@ -1151,7 +1433,12 @@ class Executor:
                 tail += f"\n[agent] killed after {plan.timeout}s timeout\n"
             if cancelled:
                 tail += "\n[agent] stopped: the dashboard cancelled this command\n"
-            status = "succeeded" if code == 0 and not (timed_out or cancelled) else "failed"
+            fine = code in plan.ok_codes and not (timed_out or cancelled)
+            status = "succeeded" if fine else "failed"
+            if fine:
+                code = 0
+                if not said and not tail.strip():
+                    tail = plan.empty_output or tail
         # Large final output goes up in chunks so nothing is cut at the 64 KiB limit.
         while len(tail) > MAX_CHUNK:
             self._post(cid, "running", tail[:MAX_CHUNK], retries=2)
@@ -1495,6 +1782,103 @@ class Prober:
 # --------------------------------------------------------------------------- main loop
 
 
+class LogWatcher:
+    """Counts lines matching the dashboard's patterns in declared logs. Only the counts
+    and one sample line leave the server. Read every few seconds, so a burst between two
+    reports isn't missed; what a report carries is the worst window since the last one."""
+
+    EVERY = 15
+    MAX_READ = 32 << 20  # per log and turn; a log growing faster is counted from its end
+    MAX_RULES = 20
+
+    def __init__(self, logs: dict[str, str]):
+        self.logs, self.rev, self.rules = logs, "", {}
+        self.files: dict[str, tuple[int, int, bytes]] = {}  # path -> inode, offset, partial
+        self.lock = threading.Lock()
+
+    def assign(self, specs, rev) -> None:
+        rules = {}
+        for s in (specs if isinstance(specs, list) else [])[: self.MAX_RULES]:
+            if not isinstance(s, dict) or s.get("log") not in self.logs:
+                continue
+            text = str(s.get("text") or "")[:200]
+            try:
+                window = max(1, min(1440, int(s.get("minutes") or 5))) * 60
+            except (TypeError, ValueError):
+                continue
+            if text.strip():
+                rules[str(s.get("id"))] = {
+                    "path": self.logs[s["log"]], "text": text.encode().lower(), "window": window,
+                    "hits": deque(), "peak": 0, "sample": ""}  # fmt: skip
+        with self.lock:
+            for rid, rule in rules.items():  # an unchanged rule keeps its count
+                old = self.rules.get(rid)
+                if old and all(old[k] == rule[k] for k in ("path", "text", "window")):
+                    rules[rid] = old
+            self.rules, self.rev = rules, str(rev or "")
+            paths = {r["path"] for r in rules.values()}
+            self.files = {p: f for p, f in self.files.items() if p in paths}
+
+    def _new_lines(self, path: str) -> list[bytes]:
+        try:
+            with open(path, "rb") as fh:
+                st = os.fstat(fh.fileno())
+                known = self.files.get(path)
+                if known is None:  # start now: old lines aren't news
+                    self.files[path] = (st.st_ino, st.st_size, b"")
+                    return []
+                inode, offset, partial = known
+                if inode != st.st_ino or st.st_size < offset:  # rotated or truncated
+                    offset, partial = 0, b""
+                if st.st_size - offset > self.MAX_READ:
+                    offset, partial = st.st_size - self.MAX_READ, b""
+                fh.seek(offset)
+                data = fh.read(self.MAX_READ)
+        except OSError:
+            return []
+        *lines, rest = (partial + data).split(b"\n")
+        self.files[path] = (st.st_ino, offset + len(data), rest[-65536:])
+        return lines
+
+    def tick(self, now: float | None = None) -> None:
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            for path in {r["path"] for r in self.rules.values()}:
+                lines = [(ln, ln.lower()) for ln in self._new_lines(path)]
+                for rule in self.rules.values():
+                    if rule["path"] != path:
+                        continue
+                    hits = [ln for ln, low in lines if rule["text"] in low]
+                    if hits:
+                        rule["hits"].append((now, len(hits)))
+                        rule["sample"] = hits[-1].decode("utf-8", errors="replace").strip()[:200]
+                    while rule["hits"] and now - rule["hits"][0][0] > rule["window"]:
+                        rule["hits"].popleft()
+                    rule["peak"] = max(rule["peak"], sum(n for _, n in rule["hits"]))
+
+    def take(self) -> list[dict]:
+        with self.lock:
+            out = []
+            for rid, rule in self.rules.items():
+                out.append({"id": rid, "count": rule["peak"], "sample": rule["sample"]})
+                rule["peak"] = sum(n for _, n in rule["hits"])
+            return out
+
+    def put_back(self, results: list[dict]) -> None:
+        with self.lock:
+            for r in results:
+                if rule := self.rules.get(r["id"]):
+                    rule["peak"] = max(rule["peak"], r["count"])
+
+    def run_forever(self, stop: threading.Event) -> None:
+        while not stop.wait(self.EVERY):
+            try:
+                if self.rules:
+                    self.tick()
+            except Exception:
+                log.exception("Log watcher failed; trying again")
+
+
 class Agent:
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -1505,6 +1889,7 @@ class Agent:
         self.report_interval = cfg.report_interval
         self.failures = 0
         self.prober = Prober(lambda: self.report_interval) if cfg.probes else None
+        self.watcher = LogWatcher(cfg.logs)
 
     def request_stop(self) -> None:
         self.stop.set()
@@ -1521,6 +1906,8 @@ class Agent:
             if self.prober is not None:
                 results = self.prober.take()
                 report["probe_results"], report["probes_rev"] = results, self.prober.rev
+            watched = self.watcher.take()
+            report["log_watch"], report["log_watch_rev"] = watched, self.watcher.rev
             try:
                 # `at` (signed with the rest) lets the dashboard skip heartbeats that sat in
                 # the relay while it was down instead of taking them as fresh.
@@ -1535,6 +1922,8 @@ class Agent:
             except BaseException:
                 if self.prober is not None:
                     self.prober.put_back(results)
+                self.watcher.put_back(watched)
+                self.collector.slow_not_sent()
                 raise
             self.failures = 0
             return True
@@ -1577,6 +1966,8 @@ class Agent:
             if interval != self.report_interval:
                 self.report_interval = interval
                 log.info("Report interval set to %ss by the dashboard", interval)
+            if "log_watch" in message:
+                self.watcher.assign(message.get("log_watch"), message.get("log_watch_rev"))
             if "probes" in message:
                 if self.prober is None:
                     log.warning("The dashboard assigned probes, but [probes] enabled = false here")
@@ -1599,6 +1990,9 @@ class Agent:
             threading.Thread(
                 target=self.prober.run_forever, args=(self.stop,), name="probes", daemon=True
             ).start()
+        threading.Thread(
+            target=self.watcher.run_forever, args=(self.stop,), name="log-watch", daemon=True
+        ).start()
         next_report = time.monotonic()
         while not self.stop.is_set():
             now = time.monotonic()
@@ -1639,7 +2033,8 @@ CGROUP_GLOBS = (
 )
 CONTAINER_ID_RE = re.compile(r"(?:docker-|libpod-|/docker/)([0-9a-f]{64})")
 # What this agent can do, so the dashboard only offers features it supports.
-FEATURES = ["job_ping", "inventory", "log_follow", "tasks", "deploy"]
+FEATURES = ["job_ping", "inventory", "log_follow", "tasks", "deploy", "health", "log_search",
+            "log_watch"]  # fmt: skip
 
 JOB_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,62}$")
 
@@ -1740,6 +2135,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     if opts.print_only:
         collector = Collector(cfg)
+        collector.refresh_slow()
         time.sleep(0.5)  # let cpu_percent measure something
         print(json.dumps(collector.report(), indent=2))
         return 0

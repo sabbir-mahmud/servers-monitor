@@ -34,6 +34,22 @@ names); upgrading gets the relay backlog fixes below.
 
 ### Added
 
+- **Servers: alerts you can trust.** Each disk has its own alert, CPU, memory and disk limits
+  can be set per server, memory averages three reports, and a server is offline after about 6
+  minutes instead of 12 (`MONITOR_OFFLINE_AFTER_INTERVALS` still wins if you set it). A
+  restart nobody started from NexGuard is announced once. History adds load and network.
+- **Server health, agents must be upgraded to 2.5.0.** Updates waiting (an alert when security
+  fixes wait 7 days), failed systemd services, swap, disk speed and file limits. Drive health
+  needs `sudo smctl health on`.
+- **Container logs and restart** from the server page, after `sudo smctl docker control on`,
+  and an alert when a container keeps restarting. Agent 2.5.0.
+- **Search logs** on one or many servers, and **alerts on log lines**, such as `ERROR` 20
+  times in 5 minutes. Agent 2.5.0.
+- **Off-site backups.** The database and folder templates can upload to S3-compatible storage
+  (`sudo smctl storage set`), and *PostgreSQL restore* brings one back into a new database.
+  Automations you saved earlier keep their script. Agent 2.5.0.
+- **Security view** for Owners and Admins: open ports, SSH sign-ins and the firewall, after
+  `sudo smctl security on`. Sign-ins are kept 30 days. Agent 2.5.0.
 - **New automation has an icon for each template**, so they're quicker to find.
 - **Storage, CPU and memory alerts for devices.** Computers and phones alert when storage is
   90% full (critical at 97%); computers also when CPU averages 90%, or memory 95%, over half

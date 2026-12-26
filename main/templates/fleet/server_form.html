@@ -34,6 +34,13 @@
     <div class="set-control set-checks">{% include "alerts/_field.html" with field=form.is_enabled %}</div>
   </div>
   {% endif %}
+  {% if form.limits %}
+  <details class="set-more mf-more"{% if form.limits_open %} open{% endif %}>
+    <summary class="set-row"><span class="set-name">Alert limits</span><span class="set-control form-text m-0">When this server alerts, if the usual limits don't suit it</span><span class="set-act"><span class="btn btn-sm btn-outline-secondary"><span class="when-closed">Show</span><span class="when-open">Hide</span></span></span></summary>
+    <div class="mf-group">{% for field in form.limits %}{% include "alerts/_row.html" %}{% endfor %}
+      {% if form.security %}<div class="set-row"><span class="set-name">Security</span><div class="set-control set-checks">{% for field in form.security %}{% include "alerts/_field.html" %}{% endfor %}</div></div>{% endif %}</div>
+  </details>
+  {% endif %}
   <div class="form-actions">
     <a class="btn btn-outline-secondary" href="{{ back }}{% if not object %}?kind=server{% endif %}">Cancel</a>
     <button class="btn btn-primary">{% if object %}Save changes{% else %}Continue{% endif %}</button>

@@ -11,3 +11,4 @@ the current source of truth.
 | [task.md](task.md) | Oct 2026: status tracker for the v2 implementation plan |
 | [plan-v3-accounts-and-devices.md](plan-v3-accounts-and-devices.md) | Nov 2026: v3 account types, device monitoring and multi-tenancy |
 | [plan-v4-roles-and-broker.md](plan-v4-roles-and-broker.md) | Dec 2026: cumulative account types, everything through Redis, in eight phases |
+| [plan-servers.md](plan-servers.md) | Dec 2026: server alerts, history, health, containers, backups, security and logs, in seven phases |

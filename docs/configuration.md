@@ -69,7 +69,7 @@ the defaults when a variable is unset.
 | Variable | Default | Description |
 |---|---|---|
 | `MONITOR_LATE_AFTER_INTERVALS` | `2` | A server is **Late** after this many missed heartbeats (+ grace). |
-| `MONITOR_OFFLINE_AFTER_INTERVALS` | `6` | …and **Offline** after this many. |
+| `MONITOR_OFFLINE_AFTER_INTERVALS` | `0` | …and **Offline** after this many. `0` is automatic: 3 missed heartbeats, but at least 3 minutes, and never more than 6 heartbeats. |
 | `MONITOR_GRACE_SECONDS` | `10` | Network jitter allowance added to both. |
 | `MONITOR_METRIC_RETENTION_DAYS` | `14` | Raw metric samples and application check history kept this long. |
 | `ROLLUP_RETENTION_DAYS` | `400` | Hourly server rollups and daily application uptime kept this long: charts up to 90 days, per-mount disk forecasts and 90-day uptime. About 24 rows per server per day. |
@@ -96,9 +96,11 @@ the defaults when a variable is unset.
 
 | Variable | Default | Description |
 |---|---|---|
-| `ALERT_CPU_PERCENT` | `90` | Open a CPU alert at this 3-sample average. |
-| `ALERT_MEMORY_PERCENT` | `90` | Memory alert threshold. |
-| `ALERT_DISK_PERCENT` | `90` | Fullest-disk alert threshold. |
+| `ALERT_CPU_PERCENT` | `90` | Open a CPU alert at this 3-sample average. Each server can have its own limits on its Edit page. |
+| `ALERT_MEMORY_PERCENT` | `90` | Memory alert at this 3-sample average. |
+| `ALERT_DISK_PERCENT` | `90` | Disk alert threshold, for each disk. Also for its file (inode) limit. |
+| `ALERT_SECURITY_UPDATE_DAYS` | `7` | Alert when security updates have waited this many days on a server. |
+| `SERVER_LOGIN_DAYS` | `30` | Days SSH sign-ins are kept, for servers with `sudo smctl security on`. |
 | `DEVICE_ALERT_CPU_PERCENT` | `90` | Computers: CPU alert at this average over half an hour. Over 100 turns it off (also for the next two). |
 | `DEVICE_ALERT_MEMORY_PERCENT` | `95` | Computers: memory alert at this average over half an hour. |
 | `DEVICE_ALERT_STORAGE_PERCENT` | `90` | Computers and phones: storage alert when this full; critical at 97. |

@@ -12,6 +12,7 @@ from django.views.generic.edit import CreateView
 
 from apps.agent_api.relay import RelayError
 from apps.alerts import maintenance
+from apps.alerts import services as alerts
 from apps.alerts.services import resolve_all
 from apps.audit.services import record
 from apps.core import crypto
@@ -20,8 +21,8 @@ from apps.devices.models import Machine, MachineKind
 from apps.tenants.scoping import AccountScopedMixin, get_scoped_or_404, scoped
 
 from . import agentdist, services
-from .forms import ServerForm
-from .models import Environment, Health, Server, ServerGroup
+from .forms import LogRuleForm, ServerForm
+from .models import Environment, Health, LogRule, Server, ServerGroup
 
 ENROLL_SESSION_KEY = "enroll-token:{}"
 FEW_ROWS = 5  # up to this many, search and filters would only be in the way
@@ -224,6 +225,7 @@ class ServerDetailView(StaffViewMixin, AccountScopedMixin, DetailView):
         from apps.operations import server_tasks
 
         user = self.request.user
+        can_admin = user.has_perm("fleet.change_server")
         tasks = [
             {"task": t, "enabled": t.key in server.tasks_enabled,
              "confirm": t.confirm.format(server=server.name)}
@@ -243,7 +245,13 @@ class ServerDetailView(StaffViewMixin, AccountScopedMixin, DetailView):
             ssh_logins=ssh_logins,
             automations=automations,
             deploy_automations={a.app: a for a in automations if a.kind == "deploy"},
-            can_admin=self.request.user.has_perm("fleet.change_server"),
+            can_admin=can_admin,
+            # Who signs in from where is personal data: it never reaches other roles.
+            ssh_sign_ins=server.logins.all()[:30]
+            if can_admin and server.security_on and not self.request.htmx
+            else [],
+            sign_in_days=settings.SERVER_LOGIN_DAYS,
+            log_rules=server.log_rules.all(),
             maintenance_window=maintenance.coverage(account=server.account_id).window_for_server(
                 server.pk
             ),
@@ -269,6 +277,59 @@ class ServerUpdateView(StaffViewMixin, AccountScopedMixin, UpdateView):
 
     def get_success_url(self):
         return reverse("fleet:server_detail", args=[self.object.pk])
+
+
+class FailedServiceView(StaffViewMixin, View):
+    """Stop (or resume) showing and alerting about one failed systemd service."""
+
+    permission_required = "fleet.change_server"
+    http_method_names = ["post"]
+
+    def post(self, request, pk):
+        server = get_scoped_or_404(request, Server, pk=pk)
+        unit, ignored = request.POST.get("unit", "")[:200], set(server.ignored_units)
+        if request.POST.get("watch"):
+            ignored.discard(unit)
+        elif unit in server.failed_units and len(ignored) < 200:
+            ignored.add(unit)
+            alerts.ignore_unit(server, unit)
+        else:
+            raise Http404("Not a failed service.")
+        server.ignored_units = sorted(ignored)
+        server.save(update_fields=["ignored_units"])
+        services.log_settings_change(request, server, ["ignored_units"])
+        return redirect(reverse("fleet:server_detail", args=[pk]) + "#services")
+
+
+class LogRuleCreateView(StaffViewMixin, View):
+    permission_required = "fleet.change_server"
+    http_method_names = ["post"]
+
+    def post(self, request, pk):
+        server = get_scoped_or_404(request, Server, pk=pk)
+        form = LogRuleForm(request.POST, server=server, instance=LogRule(server=server))
+        if form.is_valid():
+            rule = form.save()
+            record(request, "server.log_alert_add", target=f"{server.name}: {rule}", server=server)
+            messages.success(request, "Log alert added. The agent counts from its next report.")
+        else:
+            messages.error(request, " ".join(e for es in form.errors.values() for e in es))
+        return redirect(reverse("fleet:server_detail", args=[pk]) + "#logs")
+
+
+class LogRuleDeleteView(StaffViewMixin, View):
+    permission_required = "fleet.change_server"
+    http_method_names = ["post"]
+
+    def post(self, request, pk, rule):
+        server = get_scoped_or_404(request, Server, pk=pk)
+        found = server.log_rules.filter(pk=rule).first()
+        if found is None:
+            raise Http404("No such log alert.")
+        record(request, "server.log_alert_remove", target=f"{server.name}: {found}", server=server)
+        found.delete()
+        alerts.drop_log_rule(server, rule)
+        return redirect(reverse("fleet:server_detail", args=[pk]) + "#logs")
 
 
 class ServerDeleteView(StaffViewMixin, AccountScopedMixin, DeleteView):

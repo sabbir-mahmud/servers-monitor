@@ -22,7 +22,7 @@ class AutomationForm(AccountFormMixin, forms.ModelForm):
     """What runs, where, when, and how it rolls out: one form for every kind."""
 
     # Action arguments (kind=action). Prefixed: `name` is the automation's own.
-    arg_name = forms.CharField(required=False, max_length=100, label="Log / service name")
+    arg_name = forms.CharField(required=False, max_length=200, label="Log / service name")
     arg_lines = forms.IntegerField(required=False, min_value=1, max_value=2000, initial=200,
                                    label="Lines")  # fmt: skip
     arg_filter = forms.CharField(required=False, max_length=200, label="Only lines containing")
@@ -81,6 +81,8 @@ class AutomationForm(AccountFormMixin, forms.ModelForm):
     )  # fmt: skip
 
     def __init__(self, *args, user=None, **kwargs):
+        from apps.operations.services import log_value
+
         self.user = user
         instance = kwargs.get("instance")
         if instance is not None and instance.pk:
@@ -88,8 +90,8 @@ class AutomationForm(AccountFormMixin, forms.ModelForm):
             kwargs.setdefault("initial", {}).update(
                 action=(TASK_PREFIX + args_.get("task", "")
                         if instance.action == server_tasks.ACTION else instance.action),
-                arg_name=args_.get("name"), arg_lines=args_.get("lines"),
-                arg_filter=args_.get("filter"), arg_command=args_.get("command"),
+                arg_name=log_value(args_), arg_lines=args_.get("lines"),
+                arg_filter=args_.get("filter") or args_.get("query"), arg_command=args_.get("command"),
                 rolling=instance.strategy == Strategy.ROLLING,
             )  # fmt: skip
         super().__init__(*args, **kwargs)

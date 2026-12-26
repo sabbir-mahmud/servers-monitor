@@ -29,6 +29,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.alerts import delivery, forecast
+from apps.alerts import services as alert_services
 from apps.alerts.services import sweep
 from apps.automations import services as automations
 from apps.core import backup
@@ -41,7 +42,13 @@ from apps.devices.services import prune_locations
 from apps.devices.services import prune_samples as prune_device_samples
 from apps.fleet import rollups
 from apps.fleet.models import Server
-from apps.fleet.services import ingest_report, prune_samples
+from apps.fleet.services import (
+    ingest_report,
+    log_rule_specs,
+    prune_logins,
+    prune_samples,
+    receive_log_counts,
+)
 from apps.monitors.checker import Checker, prune_checks
 from apps.operations import services as ops
 from apps.operations.models import CommandStatus
@@ -148,7 +155,7 @@ def handle(server: Server, message: dict) -> None:
                 return
             raw = message.get("report")
             ingest_report(server, clean_report(raw), _address(raw))
-            cfg = _probe_config(server, raw) or {}
+            cfg = {**(_probe_config(server, raw) or {}), **_log_watch_config(server, raw)}
             if cfg or message.get("interval") != server.report_interval:
                 relay.push(server, {"t": "cfg", "report_interval": server.report_interval, **cfg})
         elif kind == "ack":
@@ -188,6 +195,24 @@ def _probe_config(server: Server, raw: dict) -> dict | None:
     if str(raw.get("probes_rev") or "") == rev:
         return None
     return {"probes": assignments, "probes_rev": rev}
+
+
+def _log_watch_config(server: Server, raw) -> dict:
+    """Log patterns, the same way: counts ride on the heartbeat, and patterns are sent only
+    when the agent's copy is out of date."""
+    if not server._supports("log_watch") or not server.signing_salt or not isinstance(raw, dict):
+        return {}
+    specs, rev = log_rule_specs(server)
+    if str(raw.get("log_watch_rev") or "") == rev:
+        if specs:
+            receive_log_counts(server, raw.get("log_watch"))
+        return {}
+    # Patterns changed, or their log isn't declared any more: close what can't recover.
+    counted = {s["id"] for s in specs}
+    alert_services.evaluate_log_rules(
+        server, [r for r in server.log_rules.all() if str(r.pk) in counted], {}
+    )
+    return {"log_watch": specs, "log_watch_rev": rev}
 
 
 def _job_ping(server: Server, message: dict) -> None:
@@ -459,6 +484,7 @@ class Bridge:
                 if now - last_prune >= 3600:
                     last_prune = now
                     usage.prune()
+                    prune_logins()
                     rollups.build_all()  # before the forecast, which reads them
                     forecast.update_all()
                     device_blocklist.refresh()  # at most daily; ~2 MB from ADULT_BLOCKLIST_URL

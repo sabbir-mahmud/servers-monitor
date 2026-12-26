@@ -195,7 +195,8 @@ rings while the app is closed.
 
 ## Phase 6: developer depth
 
-Linux servers only, on the existing agent.
+Linux servers only, on the existing agent. Items 6.2, 6.3 and 6.6 are now planned in detail
+in the [servers plan](plan-servers.md).
 
 | # | Work | Size |
 |---|---|:-:|

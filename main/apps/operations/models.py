@@ -92,6 +92,10 @@ class Job(models.Model):
             )
             grep = f" | {self.args['filter']}" if self.args.get("filter") else ""
             return f"follow {what}{grep}"
+        if self.action == "log_search":
+            return f"search {self.args.get('name')} for “{self.args.get('query')}”"
+        if self.action == "restart_container":
+            return f"restart container {self.args.get('name')}"
         if self.args.get("name"):
             return f"{self.action} {self.args['name']}"
         return self.action
