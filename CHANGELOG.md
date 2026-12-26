@@ -34,6 +34,10 @@ names); upgrading gets the relay backlog fixes below.
 
 ### Added
 
+- **Company accounts have a Devices page**, like Developers: every computer and phone in one
+  table, with the staff member it's assigned to. Search finds devices by name or person.
+- **Staff is the same plain table as Servers and Devices**, below Members in the sidebar.
+  Shared company devices are listed under Devices only.
 - **Parent accounts, made for families.** Family members are a child, wife, husband, mother,
   father, partner or other relative, each with an **age** (required; it goes up by itself).
   "Spouse or partner" is now "Partner". **Shared devices** have their own section and button

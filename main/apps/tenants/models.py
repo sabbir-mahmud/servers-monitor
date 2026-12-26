@@ -62,6 +62,11 @@ class Account(models.Model):
         return "People" if self.kind == Kind.FAMILY else "Staff"
 
     @property
+    def lists_devices(self) -> bool:
+        """Has a Devices page next to Servers. A family sees its devices under People."""
+        return self.has("devices") and self.has("servers")
+
+    @property
     def machine_label(self) -> str:
         """What the agent's machines are called: a solo developer's laptop and VPS are
         "devices"; a company runs "servers"."""

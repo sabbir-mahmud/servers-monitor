@@ -40,14 +40,16 @@ def _remembered_code(request, device) -> str | None:
     return crypto.decrypt(stored) if stored else None
 
 
-def _back_to(device) -> str:
-    if device.person_id:
-        return reverse("tenants:person_detail", args=[device.person_id])
-    if device.account.kind == "solo":
-        return (
-            reverse("fleet:dashboard") + "?kind=device"
-        )  # a solo developer's devices sit with their servers
-    return reverse("tenants:people")
+def _back_to(device) -> dict:
+    """The page a device is listed on: Devices, or in a family its person or People."""
+    if device.account.lists_devices:
+        url, label = reverse("fleet:dashboard") + "?kind=device", "Devices"
+    elif device.person_id:
+        url = reverse("tenants:person_detail", args=[device.person_id])
+        label = device.person.name
+    else:
+        url, label = reverse("tenants:people"), device.account.people_label
+    return {"back_url": url, "back_label": label}
 
 
 class DeviceCreateView(StaffViewMixin, AccountScopedMixin, CreateView):
@@ -109,7 +111,7 @@ class DevicePairView(StaffViewMixin, AccountScopedMixin, DetailView):
             is_computer=is_computer,
             # Paired before and a new code is out: it's being moved to a new/reset device.
             repairing=device.paired_at is not None and bool(device.pairing_code_hash),
-            back_url=_back_to(device),
+            **_back_to(device),
         )
         return ctx
 
@@ -178,10 +180,10 @@ class DeviceDetailView(StaffViewMixin, AccountScopedMixin, DetailView):
             DEVICE_METRICS_DAYS=settings.DEVICE_METRICS_DAYS,
             locations=device.locations.all()[:40] if sees else [],
             map=maps.for_device(device) if sees else None,
-            back_url=_back_to(device),
             now_ymd=timezone.localdate().strftime("%Y%m%d"),
             controls=activity.controls_for(device),
             activity=self._activity(device) if sees else None,
+            **_back_to(device),
             **kwargs,
         )
 
@@ -332,7 +334,7 @@ class DeviceDeleteView(StaffViewMixin, AccountScopedMixin, DeleteView):
     extra_context = {"delete_label": "Remove device"}
 
     def get_success_url(self):
-        return _back_to(self.object)
+        return _back_to(self.object)["back_url"]
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(

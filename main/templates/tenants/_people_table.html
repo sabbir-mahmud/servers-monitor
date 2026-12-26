@@ -1,4 +1,4 @@
-{% load monitor %}{# A family as one table: a row per person, then a row per shared device. #}
+{% load monitor %}{# One table: a row per person, then, in a family, a row per shared device (a company lists those under Devices). #}
 <div class="card ftable-card">
 <table class="table table-hover align-middle ftable">
   <thead><tr><th scope="col">Name</th>{% if show_devices %}<th scope="col">Devices</th><th scope="col">Status</th><th scope="col">Last seen</th>{% if show_location %}<th scope="col">Location</th>{% endif %}{% endif %}<th><span class="visually-hidden">Open</span></th></tr></thead>
@@ -7,7 +7,7 @@
     <tr>
       <td class="ft-name"><span class="ft-who">
         <span class="avatar avatar-tone-{{ p.pk|avatar_tone }}" aria-hidden="true">{{ p.initials }}</span>
-        <span class="min-w-0"><a class="ft-link" href="{% url 'tenants:person_detail' p.pk %}">{{ p.name }}</a><span class="ft-sub">{{ p.get_kind_display }}{% if p.age is not None %}, {{ p.age }}{% endif %}</span></span>
+        <span class="min-w-0"><a class="ft-link" href="{% url 'tenants:person_detail' p.pk %}">{{ p.name }}</a>{% if family %}<span class="ft-sub">{{ p.get_kind_display }}{% if p.age is not None %}, {{ p.age }}{% endif %}</span>{% elif p.notes or p.email %}<span class="ft-sub">{{ p.notes|default:p.email }}</span>{% endif %}</span>
       </span></td>
       {% if show_devices %}
       <td class="ft-devices">{% if s.devices %}{% for d in s.devices|slice:":2" %}{% if not forloop.first %}, {% endif %}<a href="{% if d.is_paired %}{% url 'devices:detail' d.pk %}{% else %}{% url 'devices:pair' d.pk %}{% endif %}">{{ d.name }}</a>{% endfor %}{% if s.total > 2 %} and {{ s.total|add:"-2" }} more{% endif %}{% elif perms.devices.add_device %}<a class="ft-action" href="{% url 'devices:create' %}?person={{ p.pk }}">Add device<span class="visually-hidden"> for {{ p.name }}</span></a>{% else %}<span class="text-body-secondary">None</span>{% endif %}</td>
@@ -17,9 +17,11 @@
       {% endif %}
       <td class="ft-go" aria-hidden="true">{% icon "chevron" 16 %}</td>
     </tr>
-  {% endwith %}{% endfor %}
+  {% endwith %}{% empty %}
+    <tr class="ft-none"><td colspan="{% if show_location %}6{% else %}5{% endif %}">{% if query %}Nobody matches. <a href="{% url 'tenants:people' %}">Clear search</a>{% elif family %}Nobody yet. Add someone, then the phones and computers they use.{% else %}No staff yet. Add someone, then assign their devices.{% endif %}</td></tr>
+  {% endfor %}
   </tbody>
-  {% if show_devices and not query %}
+  {% if family and show_devices and not query %}
   <tbody>
     <tr class="ft-group"><th scope="rowgroup" colspan="{% if show_location %}6{% else %}5{% endif %}"><span class="ft-group-in">Shared devices{% if perms.devices.add_device %}<a class="ft-action" href="{% url 'devices:create' %}">Add shared device</a>{% endif %}</span></th></tr>
     {% for d in unassigned %}

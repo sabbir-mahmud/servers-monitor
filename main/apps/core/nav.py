@@ -41,13 +41,13 @@ def _where(request) -> str:
     if match is None:
         return ""
     app, name = match.app_name, match.url_name or ""
-    solo = request.account.kind == "solo"
+    solo, lists_devices = request.account.kind == "solo", request.account.lists_devices
     if name == "account_2fa":
         return "settings"
     if app == "devices":
-        return "devices" if solo else "people"
+        return "devices" if lists_devices else "people"
     if app == "fleet":
-        return "devices" if solo and request.GET.get("kind") == "device" else "servers"
+        return "devices" if lists_devices and request.GET.get("kind") == "device" else "servers"
     if app == "tenants":
         return "people" if name == "people" or "person" in name else name
     if app == "operations":
@@ -71,16 +71,17 @@ def build(request, counts: dict) -> list[Section]:
     def link(key, label, icon, url_name, query="", **badge):
         return Item(label, icon, reverse(url_name) + query, active=here == key, **badge)
 
-    people, machines, alerting, manage = [], [], [], []
+    people, machines, alerting, team, manage = [], [], [], [], []
 
     if has("people") and can("tenants.view_person"):
+        # The point of a family account, so first there; in a company, below Members.
         people.append(link("people", account.people_label, "users", "tenants:people",
                            **_badge(n("people_attention"), "need a look", n("people"))))  # fmt: skip
 
     if has("servers") and can("fleet.view_server"):
         machines.append(link("servers", "Servers", "server", "fleet:dashboard", "?kind=server",
                              **_badge(n("servers_offline"), "offline", n("servers"))))  # fmt: skip
-    if solo and can("devices.view_device"):
+    if account.lists_devices and can("devices.view_device"):
         machines.append(link("devices", "Devices", "laptop", "fleet:dashboard", "?kind=device",
                              **_badge(0, "", n("devices"))))  # fmt: skip
     if has("monitors") and can("monitors.view_monitor"):
@@ -102,7 +103,11 @@ def build(request, counts: dict) -> list[Section]:
         alerting.append(link("notifications", "Notifications", "send", "alerts:channels"))
 
     if has("team") and can("users.view_user"):
-        manage.append(link("users", "Members", "user", "users:list"))
+        team.append(link("users", "Members", "user", "users:list"))
+    if family:
+        manage, team = team, []
+    else:
+        team, people = team + people, []
     if can("audit.view_auditlog"):
         manage.append(link("audit", "Audit log", "shield", "audit:list"))
     manage.append(link("settings", "Settings", "settings", "settings"))
@@ -112,9 +117,10 @@ def build(request, counts: dict) -> list[Section]:
                                     tone="warning")))  # fmt: skip
 
     sections = [
-        Section("Family" if family else "People", people),
+        Section("Family", people),
         Section("Infrastructure", machines),
         Section("Alerting", alerting),
+        Section("Team", team),
         Section("Account", manage),
     ]
     return [s for s in sections if s.items]

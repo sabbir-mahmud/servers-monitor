@@ -104,7 +104,7 @@ def _with_devices(request, queryset):
     )
 
 
-SEARCH_FROM = 8  # a family smaller than this fits on one screen
+SEARCH_FROM = 8  # fewer people than this fit on one screen
 
 
 class PersonListView(StaffViewMixin, AccountScopedMixin, ListView):
@@ -123,7 +123,8 @@ class PersonListView(StaffViewMixin, AccountScopedMixin, ListView):
         ctx = super().get_context_data(**kwargs)
         show_devices = self.request.user.has_perm("devices.view_device")
         unassigned = []
-        if show_devices:
+        family = self.request.account.kind == Kind.FAMILY
+        if family and show_devices:  # a company lists shared devices under Devices
             unassigned = list(Device.objects.filter(account=self.request.account, person=None))
         people = list(ctx["people"])
         for person in people:
@@ -145,7 +146,7 @@ class PersonListView(StaffViewMixin, AccountScopedMixin, ListView):
             query=query,
             unassigned=unassigned,
             show_devices=show_devices,
-            family=self.request.account.kind == Kind.FAMILY,
+            family=family,
             searchable=bool(query) or len(people) >= SEARCH_FROM,
             # A column only once there's something to put in it, for those who may see it.
             show_location=bool(totals["last_location"]) and can_see_activity(self.request),

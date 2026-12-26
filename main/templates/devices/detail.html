@@ -2,7 +2,7 @@
 {% load monitor %}
 {% block title %}{{ device.name }}{% endblock %}
 {% block content %}
-<a class="back-link" href="{{ back_url }}">{% icon "arrow-left" 15 %} {% if device.person %}{{ device.person.name }}{% elif ACCOUNT.kind == "solo" %}Devices{% else %}{{ ACCOUNT.people_label }}{% endif %}</a>
+<a class="back-link" href="{{ back_url }}">{% icon "arrow-left" 15 %} {{ back_label }}</a>
 
 <header class="profile-head">
   <span class="avatar avatar-lg avatar-shared" aria-hidden="true">{% icon device|device_icon 24 %}</span>
@@ -168,7 +168,7 @@
   </div>
   <table class="table align-middle ftable ft-pairs">
     <tbody>
-      {% if ACCOUNT.kind != "solo" %}<tr><th scope="row">Belongs to</th><td>{% if device.person %}<a href="{% url 'tenants:person_detail' device.person.pk %}">{{ device.person.name }}</a>{% else %}Shared{% endif %}</td></tr>{% endif %}
+      {% if ACCOUNT.kind != "solo" %}<tr><th scope="row">{% if ACCOUNT.kind == "company" %}Assigned to{% else %}Belongs to{% endif %}</th><td>{% if device.person %}<a href="{% url 'tenants:person_detail' device.person.pk %}">{{ device.person.name }}</a>{% else %}Shared{% endif %}</td></tr>{% endif %}
       {% if device.model %}<tr><th scope="row">Model</th><td>{{ device.model }}</td></tr>{% endif %}
       {% if device.os_version %}<tr><th scope="row">System</th><td>{{ device.os_version }}</td></tr>{% endif %}
       {% if device.hostname %}<tr><th scope="row">Name on device</th><td>{{ device.hostname }}</td></tr>{% endif %}

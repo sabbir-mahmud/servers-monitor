@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">{% if kind == "server" %}Servers{% else %}Devices{% endif %}</h1>
-    <p class="page-sub">{% if kind == "server" %}Health of your Linux servers, live.{% else %}Your own computers and phones.{% endif %}</p>
+    <p class="page-sub">{% if kind == "server" %}Health of your Linux servers, live.{% elif ACCOUNT.kind == "company" %}Company computers and phones, and who has them.{% else %}Your own computers and phones.{% endif %}</p>
   </div>
   <div class="page-actions">
     {% if kind == "server" %}
@@ -44,7 +44,7 @@
 {% partialdef fleet inline %}
 <div id="fleet" class="card ftable-card" hx-get="{{ request.get_full_path }}" hx-trigger="every 10s" hx-swap="outerHTML">
 <table class="table table-hover align-middle ftable sv-table">
-  <thead><tr><th scope="col">Name</th><th scope="col">Status</th>{% if kind == "server" %}<th scope="col">CPU</th><th scope="col">Memory</th><th scope="col">Disk</th>{% else %}<th scope="col">Battery</th><th scope="col">Storage</th>{% endif %}<th scope="col">Last seen</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+  <thead><tr><th scope="col">Name</th><th scope="col">Status</th>{% if kind == "server" %}<th scope="col">CPU</th><th scope="col">Memory</th><th scope="col">Disk</th>{% else %}{% if ACCOUNT.kind == "company" %}<th scope="col">Assigned to</th>{% endif %}<th scope="col">Battery</th><th scope="col">Storage</th>{% endif %}<th scope="col">Last seen</th><th><span class="visually-hidden">Open</span></th></tr></thead>
   <tbody>
   {% for r in rows %}{% if r.kind == "server" %}
     <tr>
@@ -60,6 +60,7 @@
     <tr>
       <td class="ft-name"><a class="ft-link" href="{% if r.is_paired %}{% url 'devices:detail' r.pk %}{% else %}{% url 'devices:pair' r.pk %}{% endif %}">{{ r.name }}</a><span class="ft-sub">{{ r.summary|default:r.get_platform_display }}</span></td>
       <td class="ft-status"><span class="child-status status-{{ r.status|health_tone }}"><span class="status-dot" aria-hidden="true"></span>{{ r.status_label }}</span></td>
+      {% if ACCOUNT.kind == "company" %}<td class="sv-metric" data-label="Assigned to">{% if r.person %}<a href="{% url 'tenants:person_detail' r.person.pk %}">{{ r.person.name }}</a>{% else %}Shared{% endif %}</td>{% endif %}
       <td class="sv-metric" data-label="Battery">{% if r.battery_percent is not None %}{% if r.battery_low %}<span class="text-critical">{{ r.battery_percent }}%, low</span>{% else %}{{ r.battery_percent }}%{% if r.charging %}, charging{% endif %}{% endif %}{% endif %}</td>
       <td class="sv-metric" data-label="Storage">{% if r.storage_used_percent is not None %}{% meter r.storage_used_percent "Storage used" %}{% endif %}</td>
       <td class="ft-seen">{% if r.is_paired %}{{ r.last_seen_at|ago }}{% endif %}</td>

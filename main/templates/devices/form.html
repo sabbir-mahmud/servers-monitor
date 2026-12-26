@@ -2,8 +2,8 @@
 {% load monitor %}
 {% block title %}{% if object %}Edit {{ object.name }}{% else %}Add device{% endif %}{% endblock %}
 {% block content %}
-{% if object %}{% url 'devices:detail' object.pk as back %}{% elif form.initial.person %}{% url 'tenants:person_detail' form.initial.person.pk as back %}{% elif ACCOUNT.kind == "solo" %}{% url 'fleet:dashboard' as list %}{% with list|add:"?kind=device" as to %}{% firstof to as back %}{% endwith %}{% else %}{% url 'tenants:people' as back %}{% endif %}
-<a class="back-link" href="{{ back }}">{% icon "arrow-left" 15 %} {% if object %}{{ object.name }}{% elif form.initial.person %}{{ form.initial.person.name }}{% elif ACCOUNT.kind == "solo" %}Devices{% else %}{{ ACCOUNT.people_label }}{% endif %}</a>
+{% if object %}{% url 'devices:detail' object.pk as back %}{% elif form.initial.person %}{% url 'tenants:person_detail' form.initial.person.pk as back %}{% elif ACCOUNT.lists_devices %}{% url 'fleet:dashboard' as list %}{% with list|add:"?kind=device" as to %}{% firstof to as back %}{% endwith %}{% else %}{% url 'tenants:people' as back %}{% endif %}
+<a class="back-link" href="{{ back }}">{% icon "arrow-left" 15 %} {% if object %}{{ object.name }}{% elif form.initial.person %}{{ form.initial.person.name }}{% elif ACCOUNT.lists_devices %}Devices{% else %}{{ ACCOUNT.people_label }}{% endif %}</a>
 <div class="page-head">
   <div>
     <h1 class="page-title">{% if object %}Edit {{ object.name }}{% else %}Add device{% endif %}</h1>

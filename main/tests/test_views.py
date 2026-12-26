@@ -251,9 +251,9 @@ def test_history_defaults_to_a_day_and_says_when_recording_began(
 
 
 def test_devices_list_needs_a_kind(client, admin_user, django_user_model):
-    client.force_login(admin_user)  # a company: servers only
+    client.force_login(admin_user)  # a company: both lists
     url = reverse("fleet:dashboard")
     assert client.get(url).status_code == 404
     assert client.get(url, {"kind": "nope"}).status_code == 404
-    assert client.get(url, {"kind": "device"}).status_code == 404
+    assert client.get(url, {"kind": "device"}).status_code == 200
     assert client.get(url, {"kind": "server"}).status_code == 200

@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.contrib import messages
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import redirect
 from django.urls import reverse, reverse_lazy
@@ -28,8 +29,8 @@ MUTE_CHOICES = [(60, "Mute for 1 hour"), (240, "Mute for 4 hours"), (1440, "Mute
 
 
 class DashboardView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, ListView):
-    """Everything the account watches, in one table: servers and, for a solo developer,
-    their own computers and phones. One query on the shared Machine table joins each
+    """Everything the account watches, in one table: servers or, for developers and
+    companies, computers and phones. One query on the shared Machine table joins each
     row's details. The `fleet` partial re-renders every 10 s via HTMX polling."""
 
     permission_required = "fleet.view_server"
@@ -49,8 +50,8 @@ class DashboardView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, ListV
 
     @property
     def with_devices(self) -> bool:
-        # A family or company sees computers and phones under People instead.
-        return self.request.account.kind == "solo" and self.request.user.has_perm(
+        # A family sees computers and phones under People instead.
+        return self.request.account.lists_devices and self.request.user.has_perm(
             "devices.view_device"
         )
 
@@ -58,7 +59,7 @@ class DashboardView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, ListV
         qs = (
             super()
             .get_queryset()
-            .select_related("server", "device")
+            .select_related("server", "device__person")
             .prefetch_related("server__groups")
         )
         g = self.request.GET
@@ -69,7 +70,8 @@ class DashboardView(StaffViewMixin, AccountScopedMixin, HtmxTemplateMixin, ListV
         if group := g.get("group"):
             qs = qs.filter(server__groups__name=group)
         if q := g.get("q", "").strip():
-            qs = qs.filter(name__icontains=q)
+            # "Jordan" finds the devices assigned to Jordan too.
+            qs = qs.filter(Q(name__icontains=q) | Q(device__person__name__icontains=q))
         return qs.order_by("name")
 
     def get_context_data(self, **kwargs):

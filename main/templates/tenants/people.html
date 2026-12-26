@@ -5,118 +5,22 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">{{ ACCOUNT.people_label }}</h1>
-    <p class="page-sub">{% if family %}Your family and the devices they use.{% else %}Staff and the company devices assigned to them.{% endif %}</p>
+    <p class="page-sub">{% if family %}Your family and the devices they use.{% else %}Your staff and the devices assigned to them.{% endif %}</p>
   </div>
   <div class="page-actions">
-    {% if perms.tenants.add_person and people %}<a class="btn btn-primary" href="{% url 'tenants:person_create' %}">{% icon "plus" %} Add {{ ACCOUNT.person_label }}</a>{% endif %}
+    {% if perms.tenants.add_person %}<a class="btn btn-primary" href="{% url 'tenants:person_create' %}">{% icon "plus" %} Add {{ ACCOUNT.person_label }}</a>{% endif %}
   </div>
 </div>
 
-{% if people %}
-{% if family and shown %}
 {% if searchable %}
-<form method="get" class="plist-search household-search" role="search">
-  <span class="plist-search-icon" aria-hidden="true">{% icon "search" 15 %}</span>
-  <input class="form-control form-control-sm" type="search" name="q" value="{{ query }}" placeholder="Search people" aria-label="Search people">
+<form class="list-filters" method="get" role="search">
+  <div class="plist-search">
+    <span class="plist-search-icon" aria-hidden="true">{% icon "search" 15 %}</span>
+    <input class="form-control" type="search" name="q" value="{{ query }}" placeholder="Search" aria-label="Search {{ ACCOUNT.people_label|lower }}">
+  </div>
+  {% if query and shown %}<span class="list-count">{{ shown|length }} of {{ people|length }}. <a href="{% url 'tenants:people' %}">Show everyone</a></span>{% endif %}
 </form>
 {% endif %}
-{% if query %}<p class="household-count">{{ shown|length }} of {{ people|length }} people. <a href="{% url 'tenants:people' %}">Show everyone</a></p>{% endif %}
-{% include "tenants/_family.html" %}
-{% else %}
-<div class="card plist">
-  <div class="plist-toolbar">
-    <form method="get" class="plist-search" role="search">
-      <span class="plist-search-icon" aria-hidden="true">{% icon "search" 15 %}</span>
-      <input class="form-control form-control-sm" type="search" name="q" value="{{ query }}" placeholder="Search {{ ACCOUNT.people_label|lower }}" aria-label="Search {{ ACCOUNT.people_label|lower }}">
-    </form>
-  </div>
 
-  {% if shown %}
-  <div class="prow prow-head" aria-hidden="true">
-    <span>Name</span>
-    {% if show_devices %}<span>Status</span><span>Devices</span><span>Last active</span><span>Location</span><span>Battery</span>{% else %}<span class="prow-span">Note</span>{% endif %}
-    <span></span>
-  </div>
-  <ul class="plist-rows" role="list">
-    {% for p in shown %}{% with s=p.summary %}
-    <li class="prow{% if s.attention %} is-{{ s.tone }}{% endif %}">
-      <div class="pcell-name">
-        <span class="avatar avatar-tone-{{ p.pk|avatar_tone }}" aria-hidden="true">{{ p.initials }}</span>
-        <div class="min-w-0">
-          <a class="prow-link" href="{% url 'tenants:person_detail' p.pk %}">{{ p.name }}</a>
-          {% if p.notes %}<div class="prow-note text-truncate">{{ p.notes }}</div>{% endif %}
-        </div>
-      </div>
-      {% if show_devices %}
-      <div class="prow-meta">
-        <div class="pcell-status"><span class="child-status status-{{ s.tone }}"><span class="status-dot" aria-hidden="true"></span><span class="text-truncate">{{ s.headline }}</span></span></div>
-        <div class="pcell-devices">
-          {% for d in s.devices|slice:":4" %}<a class="dchip is-{{ d.state }}" href="{% if d.is_paired %}{% url 'devices:detail' d.pk %}{% else %}{% url 'devices:pair' d.pk %}{% endif %}" title="{{ d.name }} · {{ d.state_label }}" aria-label="{{ d.name }}, {{ d.state_label }}">{% icon d|device_icon 14 %}</a>{% endfor %}
-          {% if s.total > 4 %}<span class="dchip dchip-more">+{{ s.total|add:"-4" }}</span>{% endif %}
-          {% if not s.devices %}{% if perms.devices.add_device %}<a class="dchip-add" href="{% url 'devices:create' %}?person={{ p.pk }}">{% icon "plus" 13 %} Add device</a>{% else %}<span class="prow-muted">—</span>{% endif %}{% endif %}
-        </div>
-        <div class="pcell-when{% if not s.last_active %} is-empty{% endif %}">
-          {% with d=s.last_active %}{% if d %}<span class="prow-strong">{% if d.state == "online" %}Now{% else %}{{ d.last_seen_at|ago }}{% endif %}</span><span class="prow-sub text-truncate">{{ d.name }}</span>{% else %}<span class="prow-muted">—</span>{% endif %}{% endwith %}
-        </div>
-        <div class="pcell-where{% if not s.last_location %} is-empty{% endif %}">
-          {% with d=s.last_location %}{% if d and SEES_ACTIVITY %}<span class="prow-strong">{{ d.location_at|ago }}</span><a class="prow-sub prow-map" href="{{ d|map_link }}" target="_blank" rel="noopener noreferrer" aria-label="{{ p.name }}'s last location on a map (new tab)">{% icon "map-pin" 12 %} Map</a>{% else %}<span class="prow-muted">—</span>{% endif %}{% endwith %}
-        </div>
-        <div class="pcell-battery{% if not s.lowest_battery %} is-empty{% endif %}">
-          {% with d=s.lowest_battery %}{% if d %}
-          <span class="batt {% if d.battery_low %}is-low{% elif d.charging %}is-charging{% endif %}" title="{{ d.name }}: {{ d.battery_percent }}%{% if d.charging %}, charging{% endif %}">
-            <span class="batt-body" aria-hidden="true"><span class="batt-fill" style="width: {{ d.battery_percent }}%"></span></span>
-            <span class="batt-text">{% if d.charging %}<span class="batt-bolt">{% icon "bolt" 11 %}</span>{% endif %}{{ d.battery_percent }}%</span>
-          </span>{% else %}<span class="prow-muted">—</span>{% endif %}{% endwith %}
-        </div>
-      </div>
-      {% else %}
-      <div class="prow-meta"><div class="prow-span prow-note text-truncate">{{ p.notes|default:"—" }}</div></div>
-      {% endif %}
-      <div class="pcell-actions">
-        {% if perms.tenants.change_person %}<a class="icon-btn icon-btn-sm" href="{% url 'tenants:person_update' p.pk %}" title="Edit {{ p.name }}" aria-label="Edit {{ p.name }}">{% icon "edit" 15 %}</a>{% endif %}
-        <span class="prow-chevron" aria-hidden="true">{% icon "chevron" 16 %}</span>
-      </div>
-    </li>
-    {% endwith %}{% endfor %}
-  </ul>
-  <div class="plist-foot">
-    <span>{% if shown|length == people|length %}{{ people|length }} {% if people|length == 1 %}{{ ACCOUNT.person_label }}{% else %}{{ ACCOUNT.people_label|lower }}{% endif %}{% else %}{{ shown|length }} of {{ people|length }}{% endif %}</span>
-  </div>
-  {% else %}
-  <div class="plist-empty">
-    <span class="map-empty-icon">{% icon "search" 20 %}</span>
-    <div><div class="fw-semibold">Nobody matches</div>
-      <p class="small text-body-secondary mb-0">No one called “{{ query }}”. <a href="{% url 'tenants:people' %}">Show everyone</a></p></div>
-  </div>
-  {% endif %}
-</div>
-{% endif %}
-
-{% else %}
-<div class="card onboarding">
-  <div class="onboarding-body">
-    <span class="onboarding-mark" aria-hidden="true">{% icon "users" 26 %}</span>
-    <h2 class="onboarding-title">{% if family %}Start with your family{% else %}Start with your staff{% endif %}</h2>
-    <p class="onboarding-sub">{% if family %}Three steps, about two minutes per device. Nothing happens on a device until you pair it on the device itself.{% else %}Add people, then assign and pair their company devices.{% endif %}</p>
-    <ol class="onboarding-steps">
-      <li><span class="onboarding-num">1</span><div><strong>Add {% if family %}someone{% else %}a staff member{% endif %}</strong><span>{% if family %}A child, wife, husband, mother, father or other relative. Name and age.{% else %}Just a name. Email is optional.{% endif %}</span></div></li>
-      <li><span class="onboarding-num">2</span><div><strong>Add their devices</strong><span>As many as they have: phones, tablets, Windows, Mac or Linux.</span></div></li>
-      <li><span class="onboarding-num">3</span><div><strong>Pair on the device</strong><span>Enter the code in the {{ SITE_NAME }} app.</span></div></li>
-    </ol>
-    {% if perms.tenants.add_person %}<a class="btn btn-primary btn-lg" href="{% url 'tenants:person_create' %}">{% icon "plus" %} Add {{ ACCOUNT.person_label }}</a>{% endif %}
-  </div>
-</div>
-{% endif %}
-
-{% if family and show_devices and not people %}
-<div class="mt-4">{% include "tenants/_family.html" %}</div>
-{% elif unassigned and not family %}
-<section class="mt-4" aria-labelledby="shared-title">
-  <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-    <h2 class="section-title mb-0" id="shared-title">Shared devices <span class="text-body-secondary fw-normal small">· not assigned to anyone</span></h2>
-    {% if perms.devices.add_device %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'devices:create' %}">{% icon "plus" 14 %} Add shared device</a>{% endif %}
-  </div>
-  <div class="card"><div class="card-body device-list">{% for device in unassigned %}{% include "devices/_card.html" %}{% endfor %}</div></div>
-</section>
-{% endif %}
+{% include "tenants/_people_table.html" %}
 {% endblock %}

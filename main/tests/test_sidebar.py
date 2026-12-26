@@ -36,10 +36,10 @@ SOLO = {
     "Account": ["Audit log", "Settings"],
 }
 COMPANY = {
-    "People": ["Staff"],
-    "Infrastructure": ["Servers", "Applications", "Automations", "Terminal"],
+    "Infrastructure": ["Servers", "Devices", "Applications", "Automations", "Terminal"],
     "Alerting": ["Alerts", "Maintenance", "Notifications"],
-    "Account": ["Members", "Audit log", "Settings"],
+    "Team": ["Members", "Staff"],
+    "Account": ["Audit log", "Settings"],
 }
 
 
@@ -72,6 +72,7 @@ def test_every_link_opens_and_highlights_only_itself(client, django_user_model, 
     ("family", "tenants:person_create", "People"), ("family", "devices:create", "People"),
     ("family", "alerts:channel_create", "Notifications"),
     ("solo", "devices:create", "Devices"), ("solo", "fleet:server_create", "Servers"),
+    ("company", "devices:create", "Devices"),
     ("company", "alerts:maintenance_create", "Maintenance"), ("company", "users:invite", "Members"),
     ("company", "operations:job_list", "Automations"),
     ("company", "operations:ssh", "Terminal"), ("solo", "operations:ssh", "Servers"),

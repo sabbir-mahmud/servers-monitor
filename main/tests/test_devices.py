@@ -325,6 +325,53 @@ def test_solo_developer_connects_their_own_laptop(client, solo_dev):
     assert resp["Location"] == devices_url
 
 
+def test_a_company_lists_devices_and_who_has_them(client, django_user_model):
+    company = make_account("Acme", kind="company")
+    boss = django_user_model.objects.create_user("boss", "boss@example.com", "pw-x-1234567")
+    add_member(boss, "owner", company)
+    client.force_login(boss)
+    karim = Person.objects.create(account=company, kind="staff", name="Karim")
+    devices_url = reverse("fleet:dashboard") + "?kind=device"
+
+    form = client.get(reverse("devices:create")).content.decode()
+    assert "Assigned to" in form and ">Karim</option>" in form and f'href="{devices_url}"' in form
+    for name, person in (("Work laptop", karim.pk), ("Meeting room PC", "")):
+        client.post(
+            reverse("devices:create"), {"platform": "windows", "name": name, "person": person}
+        )
+    laptop = Device.objects.get(name="Work laptop")
+    assert laptop.person == karim
+
+    page = client.get(devices_url).content.decode()
+    assert f'href="{reverse("tenants:person_detail", args=[karim.pk])}">Karim</a>' in page
+    assert ">Meeting room PC</a>" in page and ">Shared</td>" in page
+    staff = client.get(reverse("tenants:people")).content.decode()
+    assert ">Work laptop</a>" in staff and "Meeting room PC" not in staff  # shared: Devices only
+    found = client.get(devices_url + "&q=karim").content.decode()
+    assert "Work laptop" in found and "Meeting room PC" not in found
+    assert (
+        f'href="{devices_url}"'
+        in client.get(reverse("devices:detail", args=[laptop.pk])).content.decode()
+    )
+    resp = client.post(reverse("devices:delete", args=[laptop.pk]))
+    assert resp["Location"] == devices_url
+
+
+@pytest.mark.parametrize("role,can_add", [("admin", True), ("operator", False), ("viewer", False)])
+def test_who_can_add_company_devices(client, django_user_model, role, can_add):
+    me = django_user_model.objects.create_user("me", "me@example.com", "pw-x-1234567")
+    add_member(me, role, make_account("Acme", kind="company"))
+    client.force_login(me)
+    page = client.get(reverse("fleet:dashboard"), {"kind": "device"}).content.decode()
+    assert (f'href="{reverse("devices:create")}"' in page) is can_add
+    assert client.get(reverse("devices:create")).status_code == (200 if can_add else 403)
+
+
+def test_a_family_has_no_devices_page(client, parent, family):
+    client.force_login(parent)
+    assert client.get(reverse("fleet:dashboard"), {"kind": "device"}).status_code in (403, 404)
+
+
 def test_another_familys_device_is_invisible(client, django_user_model, paired):
     device, _ = paired
     other = django_user_model.objects.create_user("other", "o@example.com", "pw-x-1234567")

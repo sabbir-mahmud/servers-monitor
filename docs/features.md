@@ -40,8 +40,9 @@ Last checked against the code and competitors: 25 December 2026.
   family) with their age, or a company's staff, with or without a login. Each can have
   several devices. The age goes up by itself, a year after it was typed.
 - **Shared devices** belong to the whole family rather than one person.
-- **People page:** one table of people with their devices, status and last seen, then the
-  shared devices.
+- **Company Devices page:** all staff and shared devices in one table, with who has each.
+- **People page** (**Staff** in a company): one table of people with their devices, status and
+  last seen, then a family's shared devices.
 - **For parents:** alerts filter by person or shared devices, notification settings leave
   out servers and applications, and the audit log is in plain words.
 - **Joining:** by invitation. Inviting an address that already has a login asks that
