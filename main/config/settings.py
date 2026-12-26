@@ -371,6 +371,12 @@ ALERT_HYSTERESIS_PERCENT = 5.0
 # A paired device silent this long opens a "not reporting" alert (phones may legitimately
 # go quiet for a while when the system saves battery, so not minutes).
 DEVICE_OFFLINE_ALERT_HOURS = config("DEVICE_OFFLINE_ALERT_HOURS", default=4, cast=float)
+# Computers and phones have their own marks: a laptop running flat out for a while, or with
+# its memory well used, is normal. CPU and memory (computers only) count as an average over
+# half an hour. Over 100 switches one off.
+DEVICE_ALERT_CPU_PERCENT = config("DEVICE_ALERT_CPU_PERCENT", default=90, cast=float)
+DEVICE_ALERT_MEMORY_PERCENT = config("DEVICE_ALERT_MEMORY_PERCENT", default=95, cast=float)
+DEVICE_ALERT_STORAGE_PERCENT = config("DEVICE_ALERT_STORAGE_PERCENT", default=90, cast=float)
 # CPU alerts on the average of the last N samples: one compile spike is not an incident.
 ALERT_CPU_SAMPLES = 3
 # Notifications are configured in the dashboard (Incidents → Notifications). If set, this

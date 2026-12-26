@@ -14,7 +14,7 @@ from apps.devices.models import Device
 
 from . import test_devices
 from .phones import pair_phone
-from .test_devices import add_device
+from .test_devices import add_device, pair_computer
 
 pytestmark = pytest.mark.django_db
 family, parent, sara = test_devices.family, test_devices.parent, test_devices.sara
@@ -144,3 +144,62 @@ def test_services_checkin_runs_rules(phone):
     device, _ = phone
     services.checkin(device, {"battery": {"percent": 3, "charging": False}}, None)
     assert open_alerts(device, AlertKind.BATTERY).get().severity == Severity.CRITICAL
+
+
+# ---------------------------------------------------------------- storage, CPU and memory
+
+GB = 10**9
+
+
+@pytest.fixture
+def pc(client, parent, sara):
+    client.force_login(parent)
+    device, code = add_device(client, sara, platform="macos", name="Family Mac")
+    pair_computer(device, code)
+    device.refresh_from_db()
+    return device
+
+
+def load(device, cpu=10, memory=50, times=1):
+    for _ in range(times):
+        services.checkin(device, {"cpu": {"percent": cpu},
+                                  "memory": {"total": 100 * GB, "used": memory * GB}}, None)  # fmt: skip
+
+
+def test_storage_almost_full_on_a_phone(phone):
+    device, app = phone
+    app.checkin({"storage": {"total": 100 * GB, "free": 9 * GB}})
+    alert = open_alerts(device, AlertKind.DISK).get()
+    assert alert.severity == Severity.WARNING
+    assert alert.message.startswith("Storage 91% full on Sara's phone, 8.4")
+    app.checkin({"storage": {"total": 100 * GB, "free": 2 * GB}})
+    assert open_alerts(device, AlertKind.DISK).get().severity == Severity.CRITICAL
+    app.checkin({"storage": {"total": 100 * GB, "free": 13 * GB}})
+    assert open_alerts(device, AlertKind.DISK).exists()  # 87 is within 5 of the mark
+    app.checkin({"storage": {"total": 100 * GB, "free": 40 * GB}})
+    assert not open_alerts(device, AlertKind.DISK).exists()
+
+
+def test_busy_computer_alerts_only_after_half_an_hour(pc):
+    load(pc, cpu=99, memory=97, times=device_rules.BUSY_SAMPLES - 1)
+    assert not Alert.objects.exists()
+    load(pc, cpu=99, memory=97)
+    cpu, memory = open_alerts(pc, AlertKind.CPU).get(), open_alerts(pc, AlertKind.MEMORY).get()
+    assert cpu.message == "CPU at 99% for the last half hour on Family Mac (Sara)"
+    assert cpu.severity == memory.severity == Severity.WARNING  # never critical
+    load(pc, times=device_rules.BUSY_SAMPLES)
+    assert not Alert.objects.filter(resolved_at=None).exists()
+
+
+def test_one_spike_and_yesterdays_load_stay_quiet(pc):
+    load(pc, cpu=99, times=device_rules.BUSY_SAMPLES - 1)
+    pc.samples.update(recorded_at=timezone.now() - timedelta(days=1))
+    load(pc, cpu=99)  # just woke up: one recent reading isn't half an hour
+    load(pc, cpu=10, times=device_rules.BUSY_SAMPLES - 1)
+    assert not Alert.objects.exists()
+
+
+def test_device_marks_can_be_changed_or_switched_off(pc, settings):
+    settings.DEVICE_ALERT_CPU_PERCENT, settings.DEVICE_ALERT_MEMORY_PERCENT = 101, 60
+    load(pc, cpu=100, memory=70, times=device_rules.BUSY_SAMPLES)
+    assert [a.kind for a in Alert.objects.all()] == [AlertKind.MEMORY]

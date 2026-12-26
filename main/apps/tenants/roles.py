@@ -27,7 +27,7 @@ class Kind(models.TextChoices):
 KIND_HELP = {
     Kind.FAMILY: "Keep an eye on your children's phones, tablets and computers: last online, "
     "last location, battery.",
-    Kind.SOLO: "Your own devices plus servers, websites and custom commands.",
+    Kind.SOLO: "Your own devices plus servers, applications and automations.",
     Kind.COMPANY: "Everything Developers get, plus a team with roles and staff whose "
     "devices you look after.",
 }
@@ -104,6 +104,7 @@ FEATURES_BY_KIND = {
         "operations",
         "alerts",
         "notifications",
+        "maintenance",
         "audit",
         "devices",  # their own laptop and phone, next to their servers
     },  # fmt: skip

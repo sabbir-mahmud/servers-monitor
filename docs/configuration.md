@@ -99,6 +99,9 @@ the defaults when a variable is unset.
 | `ALERT_CPU_PERCENT` | `90` | Open a CPU alert at this 3-sample average. |
 | `ALERT_MEMORY_PERCENT` | `90` | Memory alert threshold. |
 | `ALERT_DISK_PERCENT` | `90` | Fullest-disk alert threshold. |
+| `DEVICE_ALERT_CPU_PERCENT` | `90` | Computers: CPU alert at this average over half an hour. Over 100 turns it off (also for the next two). |
+| `DEVICE_ALERT_MEMORY_PERCENT` | `95` | Computers: memory alert at this average over half an hour. |
+| `DEVICE_ALERT_STORAGE_PERCENT` | `90` | Computers and phones: storage alert when this full; critical at 97. |
 | `DEVICE_OFFLINE_ALERT_HOURS` | `4` | A paired computer or phone silent this long opens a "not reporting" alert. Phones may pause for a while to save battery, so keep it in hours. |
 
 Notification channels are configured in the UI, not here.

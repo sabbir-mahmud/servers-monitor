@@ -131,7 +131,8 @@ See [architecture.md](architecture.md#application-health-checks).
   (forecast), service down, container stopped, running hot, application down, certificate
   expiring, domain expiring.
 - **Device alerts:** not reporting (after `DEVICE_OFFLINE_ALERT_HOURS`, 4 by default),
-  battery low and not charging (15 %, critical at 5 %), SOS and tampering. A
+  battery low and not charging (15 %, critical at 5 %), storage almost full (90 %, critical
+  at 97 %), a computer's CPU (90 %) or memory (95 %) high for half an hour, SOS and tampering. A
   channel chooses whether it gets them.
 - **No flapping:** alerts are deduplicated, with hysteresis.
 - **Channels:** Telegram, email, Slack, Discord, Microsoft Teams (webhook), ntfy, Gotify,
@@ -288,7 +289,7 @@ code. The source of truth is `FEATURES_BY_KIND` in `main/apps/tenants/roles.py`.
 | Servers, automations, deploys, terminal | | ✓ | ✓ |
 | Application monitors | | ✓ | ✓ |
 | Alerts, notifications, weekly report | ✓ | ✓ | ✓ |
-| Maintenance windows and Mute | | | ✓ |
+| Maintenance windows and Mute | | ✓ | ✓ |
 | Members with roles | ✓ (guardian, viewer) | | ✓ (admin, operator, viewer) |
 | Audit log | ✓ | ✓ | ✓ |
 
@@ -301,8 +302,7 @@ health, and each look at someone's activity is audited. See
 
 ### Still to fix in the split
 
-1. **Developers can't mute.** The `maintenance` feature is company-only. → [D1](#developer)
-2. **Staff can't see their own data.** `Person.user` exists for this, but no page uses it.
+1. **Staff can't see their own data.** `Person.user` exists for this, but no page uses it.
    → [C1](#company)
 
 ## Competitor comparison
@@ -435,7 +435,7 @@ expected by this market, P2 strong addition, P3 later. **Size:** S small, M medi
 
 | ID | Feature | Priority | Size | Notes |
 |---|---|:-:|:-:|---|
-| D1 | Mute and maintenance windows for solo accounts | P0 | S | Already built; turn on `maintenance` for `solo` |
+| D1 | Mute and maintenance windows for solo accounts | – | S | **Done** |
 | D2 | Log search and pattern alerts | P1 | L | Keep chosen logs for a set time. Needs storage limits |
 | D3 | JSON query and WebSocket checks | P1 | S | Fits the existing monitor kinds |
 | D4 | Disk health (S.M.A.R.T.), disk I/O and swap | P1 | M | Agent change |

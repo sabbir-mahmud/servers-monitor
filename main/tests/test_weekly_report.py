@@ -11,7 +11,7 @@ from apps.devices.models import Device, ScreenTime, WebActivity
 from apps.monitors.models import Monitor, MonitorCheck
 
 from . import test_devices
-from .conftest import acme
+from .conftest import acme, make_account
 
 pytestmark = pytest.mark.django_db
 family, sara = test_devices.family, test_devices.sara
@@ -54,6 +54,18 @@ def test_family_report_has_screen_time_and_sites(family, sara, outbox):
     assert "Sara: screen time 3 h 00 min" in text and "most on Minecraft, Chrome" in text
     assert "top sites youtube.com" in text
     assert "Servers" not in text and "Applications" not in text  # not a family's features
+
+
+def test_developers_report_covers_their_own_devices(outbox):
+    account = make_account("Just me", kind="solo")
+    mac = Device.objects.create(account=account, platform="macos", name="My Mac")
+    day = (SUNDAY_EVENING - timedelta(days=2)).date()
+    ScreenTime.objects.create(device=mac, day=day, os_user="me", app="Terminal", seconds=7200)
+    channel(account)
+    assert reports.process(SUNDAY_EVENING) == 1
+    text = outbox[0][1]
+    assert "Devices\n" in text and "My Mac: screen time 2 h 00 min" in text
+    assert "Staff" not in text
 
 
 def test_sent_once_per_week_and_not_late(family, outbox):

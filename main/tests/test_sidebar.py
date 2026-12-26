@@ -32,7 +32,7 @@ FAMILY = {
 }
 SOLO = {
     "Infrastructure": ["Servers", "Devices", "Applications", "Automations"],
-    "Alerting": ["Alerts", "Notifications"],
+    "Alerting": ["Alerts", "Maintenance", "Notifications"],
     "Account": ["Audit log", "Settings"],
 }
 COMPANY = {

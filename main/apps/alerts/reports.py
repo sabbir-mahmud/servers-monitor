@@ -50,10 +50,13 @@ def _people_lines(account, start, end) -> list[str]:
 
     lines = []
     first, last = start.date(), (end - timedelta(seconds=1)).date()
-    for person in Person.objects.filter(account=account).order_by("name"):
-        devices = Device.objects.filter(person=person)
-        if not devices.exists():
-            continue
+    if account.has("people"):
+        people = Person.objects.filter(account=account, devices__isnull=False).distinct()
+        groups = [(p.name, Device.objects.filter(person=p)) for p in people.order_by("name")]
+    else:  # developers: their own devices, assigned to nobody
+        own = Device.objects.filter(account=account).order_by("name")
+        groups = [(d.name, [d]) for d in own]
+    for name, devices in groups:
         parts = []
         screen = ScreenTime.objects.filter(device__in=devices, day__range=(first, last))
         total = screen.aggregate(s=Sum("seconds"))["s"] or 0
@@ -67,7 +70,7 @@ def _people_lines(account, start, end) -> list[str]:
         if sites:
             parts.append("top sites " + ", ".join(s["domain"] for s in sites))
         if parts:
-            lines.append(f"{person.name}: " + "; ".join(parts) + ".")
+            lines.append(f"{name}: " + "; ".join(parts) + ".")
     quiet = Device.objects.filter(
         alerts__kind=AlertKind.DEVICE_OFFLINE, alerts__resolved_at=None, account=account
     ).distinct()  # fmt: skip
@@ -117,7 +120,7 @@ def compose(account, boundary: datetime) -> Message | None:
 
     if has_feature(account.kind, "devices"):
         if lines := _people_lines(account, start, end):
-            sections.append((account.people_label, lines))
+            sections.append((account.people_label if account.has("people") else "Devices", lines))
     if has_feature(account.kind, "monitors"):
         if lines := _app_lines(account, start, end):
             sections.append(("Applications", lines))

@@ -62,7 +62,7 @@ class ChannelForm(AccountFormMixin, forms.ModelForm):
             "min_severity": "Alerts",
             "include_servers": "Server alerts (offline, CPU, memory, disk, services)",
             "include_apps": "Application alerts (down, certificate expiring)",
-            "include_devices": "Device alerts (not reporting, battery, SOS, tampering)",
+            "include_devices": "Device alerts (not reporting, battery, storage, CPU, memory, SOS, tampering)",
             "weekly_report": "A weekly summary, Sundays at 18:00",
             "notify_resolved": "A message when an alert is resolved",
             "is_enabled": "Enabled",

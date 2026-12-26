@@ -4,6 +4,9 @@
   DEVICE_OFFLINE_ALERT_HOURS; resolved by its next check-in.
 - Battery low: opened at check-in when the battery is at LOW_BATTERY % or less and not
   charging (critical at 5 %); resolved once it charges or climbs 5 points above the mark.
+- Storage almost full: at check-in, critical at 97 %.
+- CPU and memory (computers): the average of the last half hour's check-ins. Only ever a
+  warning: a slow laptop is no emergency.
 - SOS and tamper alerts are opened by their own modules through `open_alert`.
 """
 
@@ -12,15 +15,20 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.template.defaultfilters import filesizeformat
 from django.utils import timezone
 
-from apps.devices.models import LOW_BATTERY, Device
+from apps.devices.models import CHECKIN_SECONDS, COMPUTERS, LOW_BATTERY, Device
 
 from .models import Alert, AlertKind, Severity
 
 logger = logging.getLogger(__name__)
 
 BATTERY_CRITICAL = 5
+STORAGE_CRITICAL = 97
+BUSY_SAMPLES = 6  # check-ins averaged for CPU and memory: half an hour of them
+# They must be recent: a laptop that just woke up isn't judged on yesterday's readings.
+BUSY_WINDOW = timedelta(seconds=CHECKIN_SECONDS["computer"] * (BUSY_SAMPLES + 2))
 
 
 def _open_alerts(device) -> dict:
@@ -81,6 +89,46 @@ def evaluate_checkin(device: Device, report: dict | None = None, was_mode: str =
                    severity, value=pct, open_alerts=open_alerts)  # fmt: skip
     elif device.charging or pct is None or pct > LOW_BATTERY + 5:
         resolve_alert(device, AlertKind.BATTERY, open_alerts=open_alerts)
+    _storage(device, open_alerts)
+    if device.platform in COMPUTERS:
+        _busy(device, open_alerts)
+
+
+def _threshold(device, kind, value, mark, message, open_alerts, severity=Severity.WARNING):
+    if value >= mark:
+        open_alert(device, kind, message, severity, value=value, open_alerts=open_alerts)
+    elif value < mark - settings.ALERT_HYSTERESIS_PERCENT:
+        resolve_alert(device, kind, open_alerts=open_alerts)
+
+
+def _storage(device, open_alerts) -> None:
+    used = device.storage_used_percent
+    if used is None:
+        return
+    _threshold(
+        device, AlertKind.DISK, used, settings.DEVICE_ALERT_STORAGE_PERCENT,
+        f"Storage {used}% full on {who(device)}, {filesizeformat(device.storage_free)} left",
+        open_alerts, Severity.CRITICAL if used >= STORAGE_CRITICAL else Severity.WARNING,
+    )  # fmt: skip
+
+
+def _busy(device, open_alerts) -> None:
+    recent = list(
+        device.samples.filter(recorded_at__gte=timezone.now() - BUSY_WINDOW)
+        .order_by("-recorded_at")
+        .values_list("cpu_percent", "memory_percent")[:BUSY_SAMPLES]
+    )
+    for index, kind, label, mark in (
+        (0, AlertKind.CPU, "CPU", settings.DEVICE_ALERT_CPU_PERCENT),
+        (1, AlertKind.MEMORY, "Memory", settings.DEVICE_ALERT_MEMORY_PERCENT),
+    ):
+        values = [row[index] for row in recent if row[index] is not None]
+        if len(values) < BUSY_SAMPLES:
+            continue  # too little to judge, either way
+        average = sum(values) / len(values)
+        _threshold(device, kind, average, mark,
+                   f"{label} at {average:.0f}% for the last half hour on {who(device)}",
+                   open_alerts)  # fmt: skip
 
 
 BYE = {

@@ -346,7 +346,7 @@ def test_login_without_an_account_is_sent_to_create_one(client, django_user_mode
     assert client.get(reverse("settings")).status_code == 200  # own login still manageable
 
 
-def test_solo_accounts_call_servers_devices_and_have_no_maintenance(client, django_user_model):
+def test_solo_accounts_have_devices_and_maintenance(client, django_user_model):
     from apps.tenants.models import Kind
 
     account = make_account("Just me", kind=Kind.SOLO)
@@ -357,8 +357,36 @@ def test_solo_accounts_call_servers_devices_and_have_no_maintenance(client, djan
     assert '<h1 class="page-title">Devices</h1>' in page and "Add device" in page
     assert '<span class="side-text">Devices</span>' in page
     assert '<span class="side-text">Applications</span>' in page
-    assert "Maintenance" not in page and reverse("alerts:maintenance") not in page
-    assert client.get(reverse("alerts:maintenance")).status_code in (403, 404)
+    assert reverse("alerts:maintenance") in page
+    assert client.get(reverse("alerts:maintenance")).status_code == 200
+
+
+def test_developers_get_everything_a_company_does_except_the_team():
+    """Servers, devices, applications, automations and alerts stay level. Only what needs
+    other people (members, staff) is a company's alone."""
+    from apps.tenants.roles import FEATURES_BY_KIND, Kind, permissions_for
+
+    assert FEATURES_BY_KIND[Kind.COMPANY] - FEATURES_BY_KIND[Kind.SOLO] == {"team", "people"}
+    assert FEATURES_BY_KIND[Kind.SOLO] < FEATURES_BY_KIND[Kind.COMPANY]
+    extra = permissions_for("company", "owner") - permissions_for("solo", "owner")
+    assert {p.split("_", 1)[1] for p in extra} == {"person", "user"}
+
+
+def test_developers_can_mute_a_server_and_an_application(client, django_user_model):
+    account = make_account("Just me", kind="solo")
+    dev = django_user_model.objects.create_user("dev", "dev@example.com", "pw-x-1234567")
+    add_member(dev, "owner", account)
+    client.force_login(dev)
+    server = Server.objects.create(account=account, name="my-vps")
+    monitor = Monitor.objects.create(account=account, name="my-site", url="https://me.test/")
+    for field, target, page in (
+        ("server", server, "fleet:server_detail"),
+        ("monitor", monitor, "monitors:detail"),
+    ):
+        url = reverse(page, args=[target.pk])
+        assert "Mute for 1 hour" in client.get(url).content.decode()
+        client.post(reverse("alerts:quick_mute"), {field: str(target.pk), "minutes": "60"})
+        assert "In maintenance until" in client.get(url).content.decode()
 
 
 def test_companies_still_say_servers_and_keep_maintenance(client, admin_user):

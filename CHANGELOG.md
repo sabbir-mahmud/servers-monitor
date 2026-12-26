@@ -34,6 +34,12 @@ names); upgrading gets the relay backlog fixes below.
 
 ### Added
 
+- **Storage, CPU and memory alerts for devices.** Computers and phones alert when storage is
+  90% full (critical at 97%); computers also when CPU averages 90%, or memory 95%, over half
+  an hour. No agent update needed. Change the marks with `DEVICE_ALERT_*_PERCENT`.
+- **Developers accounts have Maintenance and Mute**, like companies, and their weekly report
+  covers their own devices' screen time and top sites. A server is called a server on every
+  page. Only members and staff are left to company accounts.
 - **Company accounts have a Devices page**, like Developers: every computer and phone in one
   table, with the staff member it's assigned to. Search finds devices by name or person.
 - **Staff is the same plain table as Servers and Devices**, below Members in the sidebar.
