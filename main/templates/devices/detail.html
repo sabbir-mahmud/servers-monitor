@@ -112,11 +112,11 @@
 {% if device.has_health or charts.cpu or charts.battery or charts.disk %}
 {% partialdef charts inline %}
 <section id="charts" class="card ftable-card ploc" aria-labelledby="health-title"
-  hx-get="{% url 'devices:detail' device.pk %}?part=charts&range={{ range_key }}" hx-trigger="every 60s [!document.hidden]" hx-swap="outerHTML">
+  hx-get="{% url 'devices:detail' device.pk %}?part=charts&range={{ range_key }}" hx-trigger="every 60s" hx-swap="outerHTML">
   <div class="ploc-head">
     <div class="min-w-0">
       <h2 class="section-title" id="health-title">History</h2>
-      <p class="ft-sub mb-0">{% if charts.data_from %}Recording since {{ charts.data_from|date:"j M, H:i" }}{% else %}Kept for {{ DEVICE_METRICS_DAYS }} days{% endif %}</p>
+      <p class="ft-sub mb-0">{% if charts.data_from %}Data from {{ charts.data_from|date:"j M, H:i" }}{% else %}Kept for {{ DEVICE_METRICS_DAYS }} days{% endif %}</p>
     </div>
     <div class="segmented" role="group" aria-label="Time range">
       {% for r in ranges %}<button type="button" class="{% if r == range_key %}active{% endif %}" aria-pressed="{% if r == range_key %}true{% else %}false{% endif %}"

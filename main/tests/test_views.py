@@ -247,7 +247,7 @@ def test_history_defaults_to_a_day_and_says_when_recording_began(
     pressed = re.findall(r'aria-pressed="true"\s+hx-get="[^"]*range=(\w+)"', html)
     assert pressed == ["24h"]
     # A server enrolled minutes ago has no older data: say so instead of a blank chart.
-    assert "Recording since" in html
+    assert "Data from" in html
 
 
 def test_devices_list_needs_a_kind(client, admin_user, django_user_model):

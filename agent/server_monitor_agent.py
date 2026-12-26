@@ -52,7 +52,7 @@ from pathlib import Path
 
 import psutil
 
-VERSION = "2.5.0"
+VERSION = "2.5.1"
 NET_TIMEOUT = 20  # seconds for a single non-blocking Redis round trip
 MAX_BLOCK = 120  # longest BLPOP wait (Upstash holds 110 s+); heartbeats go between waits
 MAX_CHUNK = 60 * 1024  # main accepts 64 KiB per progress message
@@ -847,6 +847,17 @@ def _container(cfg: Config, args: dict) -> str:
     return name
 
 
+def oldest_first(lines: list[bytes]) -> list[bytes]:
+    """Reverse journal entries. One can have several lines; the later ones are indented."""
+    entries: list[list[bytes]] = []
+    for line in lines:
+        if entries and line[:1] in (b" ", b"\t"):
+            entries[-1].append(line)
+        else:
+            entries.append([line])
+    return [line for entry in reversed(entries) for line in entry]
+
+
 def plan_search(cfg: Config, args: dict) -> Plan:
     """Search a declared log, a declared service's journal or a container's log."""
     query = str(args.get("query") or "")
@@ -864,8 +875,9 @@ def plan_search(cfg: Config, args: dict) -> Plan:
             raise Rejected(f"{name!r} is not a declared systemd service")
         argv = ["journalctl", f"--unit={svc.unit}", f"--grep={re.escape(query)}",
                 "--case-sensitive=no", f"--lines={SEARCH_LINES}", "--output=short-iso",
-                "--no-pager", "--quiet"]  # fmt: skip
-        return Plan(argv=argv, timeout=SEARCH_SECONDS, ok_codes=(0, 1), empty_output=nothing)
+                "--reverse", "--no-pager", "--quiet"]  # fmt: skip
+        return Plan(argv=argv, timeout=SEARCH_SECONDS, ok_codes=(0, 1), empty_output=nothing,
+                    newest_first=True)  # fmt: skip
     if name not in cfg.logs:
         raise Rejected(f"log {name!r} is not declared in [logs]")
     try:
@@ -890,6 +902,7 @@ class Plan:
     line_filter: str = ""
     ignore_case: bool = False  # line_filter matches any case
     keep_lines: int = 0  # send only the last N lines, once it ends
+    newest_first: bool = False  # it prints the newest first (--grep does): turn it round
     ok_codes: tuple[int, ...] = (0,)
     empty_output: str = ""  # said when it succeeds without printing anything
     stdin_data: bytes | None = None  # written to the process, then closed
@@ -1340,7 +1353,10 @@ class Executor:
             self._post(cid, "failed", f"agent error: {exc}\n", None, retries=3)
 
     def _run(self, cid: str, action: str, args: dict) -> None:
-        log.info("Command %s: %s %s", cid, action, json.dumps(args)[:200])
+        # Not the text someone searches for: this line is often in the very log they search,
+        # or that a log alert counts, and would match itself.
+        shown = {k: v for k, v in args.items() if k not in ("query", "filter")}
+        log.info("Command %s: %s %s", cid, action, json.dumps(shown)[:200])
         try:
             plan = plan_command(self.cfg, action, args, cid)
         except Rejected as exc:
@@ -1402,8 +1418,11 @@ class Executor:
 
         def drain() -> str:
             with buf_lock:
-                data = b"".join(buffer)
+                lines = list(buffer)
                 buffer.clear()
+            if plan.newest_first:
+                lines = oldest_first(lines)
+            data = b"".join(lines)
             return data.decode("utf-8", errors="replace")
 
         while proc.poll() is None:
@@ -1416,7 +1435,8 @@ class Executor:
                 self._kill(proc)
                 break
             time.sleep(0.2)
-            if not plan.keep_lines and time.monotonic() - last_flush >= FLUSH_EVERY:
+            whole = plan.keep_lines or plan.newest_first  # sent once it has ended
+            if not whole and time.monotonic() - last_flush >= FLUSH_EVERY:
                 last_flush = time.monotonic()
                 if chunk := drain():
                     said = True

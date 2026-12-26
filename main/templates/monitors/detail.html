@@ -37,7 +37,7 @@
 
 <div class="stack">
 {% partialdef live inline %}
-<div id="live" class="stack-in" hx-get="{% url 'monitors:detail' monitor.pk %}?part=live" hx-trigger="every 15s [!document.hidden]" hx-swap="outerHTML">
+<div id="live" class="stack-in" hx-get="{% url 'monitors:detail' monitor.pk %}?part=live" hx-trigger="every 15s" hx-swap="outerHTML">
   <section class="card ftable-card" aria-label="Right now">
   <table class="table align-middle ftable ft-pairs">
     <tbody>
@@ -78,7 +78,7 @@
 {% endpartialdef %}
 
 {% partialdef chart inline %}
-<section id="chart" class="card ftable-card" aria-labelledby="chart-title" hx-get="{% url 'monitors:detail' monitor.pk %}?part=chart&range={{ range_key }}" hx-trigger="every 60s [!document.hidden]" hx-swap="outerHTML">
+<section id="chart" class="card ftable-card" aria-labelledby="chart-title" hx-get="{% url 'monitors:detail' monitor.pk %}?part=chart&range={{ range_key }}" hx-trigger="every 60s" hx-swap="outerHTML">
   <div class="ploc-head set-head sd-head">
     <h2 class="section-title" id="chart-title">History</h2>
     <div class="segmented" role="group" aria-label="Time range">

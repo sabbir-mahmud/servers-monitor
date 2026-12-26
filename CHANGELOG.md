@@ -38,18 +38,18 @@ names); upgrading gets the relay backlog fixes below.
   can be set per server, memory averages three reports, and a server is offline after about 6
   minutes instead of 12 (`MONITOR_OFFLINE_AFTER_INTERVALS` still wins if you set it). A
   restart nobody started from NexGuard is announced once. History adds load and network.
-- **Server health, agents must be upgraded to 2.5.0.** Updates waiting (an alert when security
+- **Server health, agents must be upgraded to 2.5.1.** Updates waiting (an alert when security
   fixes wait 7 days), failed systemd services, swap, disk speed and file limits. Drive health
   needs `sudo smctl health on`.
 - **Container logs and restart** from the server page, after `sudo smctl docker control on`,
-  and an alert when a container keeps restarting. Agent 2.5.0.
+  and an alert when a container keeps restarting. Agent 2.5.1.
 - **Search logs** on one or many servers, and **alerts on log lines**, such as `ERROR` 20
-  times in 5 minutes. Agent 2.5.0.
+  times in 5 minutes. Agent 2.5.1.
 - **Off-site backups.** The database and folder templates can upload to S3-compatible storage
   (`sudo smctl storage set`), and *PostgreSQL restore* brings one back into a new database.
-  Automations you saved earlier keep their script. Agent 2.5.0.
+  Automations you saved earlier keep their script. Agent 2.5.1.
 - **Security view** for Owners and Admins: open ports, SSH sign-ins and the firewall, after
-  `sudo smctl security on`. Sign-ins are kept 30 days. Agent 2.5.0.
+  `sudo smctl security on`. Sign-ins are kept 30 days. Agent 2.5.1.
 - **New automation has an icon for each template**, so they're quicker to find.
 - **Storage, CPU and memory alerts for devices.** Computers and phones alert when storage is
   90% full (critical at 97%); computers also when CPU averages 90%, or memory 95%, over half
@@ -113,6 +113,12 @@ names); upgrading gets the relay backlog fixes below.
   now shows who will see the phone and asks for every permission **before** pairing.
   Still only through the relay: phones read signed settings and commands from
   `sm:d:<id>:cfg` / `:cmd`. iPhones keep location, battery and SOS.
+
+### Fixed
+
+- **Live pages really pause in background tabs.** They kept refreshing and logged an error,
+  because the security policy blocked the check.
+- A server's *Recent commands* updates by itself, and short runs show seconds, not "0 minutes".
 
 ### Changed
 

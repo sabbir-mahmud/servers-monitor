@@ -566,3 +566,10 @@ window.addEventListener("pageshow", (e) => {
   document.addEventListener("DOMContentLoaded", all);
   window.addEventListener("pageshow", all); // Back can bring edits with it
 })();
+
+// Live parts ("every 10s") pause while the tab is in the background. Not as an htmx trigger
+// filter: those are evaluated as code, which our Content-Security-Policy refuses.
+document.addEventListener("htmx:beforeRequest", (e) => {
+  const trigger = e.target.getAttribute("hx-trigger") || "";
+  if (document.hidden && trigger.startsWith("every ")) e.preventDefault();
+});

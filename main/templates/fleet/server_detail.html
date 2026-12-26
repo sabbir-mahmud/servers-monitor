@@ -80,8 +80,8 @@
 {# Right now: one row per reading, refreshed every 10 s together with the tables below. #}
 <section id="overview" class="anchor card ftable-card" aria-label="Right now">
 {% partialdef live inline %}
-<div id="live" hx-get="{% url 'fleet:server_detail' server.pk %}?part=live" hx-trigger="every 10s [!document.hidden]" hx-swap="outerHTML">
-  {% if request.htmx %}{% with oob=True %}{% partial services %}{% partial disks %}{% partial workloads %}{% endwith %}{% endif %}
+<div id="live" hx-get="{% url 'fleet:server_detail' server.pk %}?part=live" hx-trigger="every 10s" hx-swap="outerHTML">
+  {% if request.htmx %}{% with oob=True %}{% partial services %}{% partial disks %}{% partial workloads %}{% partial activity %}{% endwith %}{% endif %}
   <table class="table align-middle ftable ft-pairs">
     <tbody>
       <tr><th scope="row">Status</th><td>{% state "health" server.health %}</td><td>{% if server.last_seen_at %}Reported {{ server.last_seen_at|ago }}{% else %}Waiting for the agent's first report{% endif %}</td></tr>
@@ -94,7 +94,7 @@
       {% if swap.total %}<tr><th scope="row">Swap</th><td>{% widthratio swap.used|default:0 swap.total 100 %}%</td><td>{{ swap.used|default:0|filesizeformat }} of {{ swap.total|filesizeformat }}</td></tr>{% endif %}
       {% if io.read_bps is not None %}<tr><th scope="row">Disk speed</th><td>{{ io.read_bps|filesizeformat }}/s read</td><td>{{ io.write_bps|filesizeformat }}/s written</td></tr>{% endif %}
       {% endwith %}
-      {% with u=server.updates %}{% if u %}<tr><th scope="row">Updates</th><td>{% if u.count %}{{ u.count }} waiting{% else %}Up to date{% endif %}</td><td>{% if u.security %}<span class="text-warning-ink">{{ u.security }} fix{{ u.security|pluralize:"es," }} security problems</span>{% elif u.count and u.security == 0 %}None fix security problems{% endif %}{% if u.names %}<span class="ft-sub">{{ u.names|slice:":6"|join:", " }}{% if u.count > 6 %} and {{ u.count|add:"-6" }} more{% endif %}</span>{% endif %}</td></tr>{% endif %}{% endwith %}
+      {% with u=server.updates %}{% if u %}<tr><th scope="row">Updates</th><td>{% if u.count %}{{ u.count }} waiting{% else %}Up to date{% endif %}</td><td>{% if u.security %}<span class="text-warning-ink">{{ u.security }} fix{{ u.security|pluralize:"es," }} security problems</span>{% elif u.count and u.security == 0 %}None fix security problems{% elif not server.health_helper_on %}From the server's own package lists. Keep them fresh: <code>sudo smctl health on</code>{% endif %}{% if u.names %}<span class="ft-sub">{{ u.names|slice:":6"|join:", " }}{% if u.count > 6 %} and {{ u.count|add:"-6" }} more{% endif %}</span>{% endif %}</td></tr>{% endif %}{% endwith %}
       {% if server.uptime_seconds %}<tr><th scope="row">Uptime</th><td>{{ server.uptime_seconds|duration }}</td><td></td></tr>{% endif %}
     </tbody>
   </table>
@@ -103,10 +103,10 @@
 </section>
 
 {% partialdef charts inline %}
-<section id="charts" class="anchor card ftable-card" aria-labelledby="charts-title" hx-get="{% url 'fleet:server_detail' server.pk %}?part=charts&range={{ range_key }}" hx-trigger="every 30s [!document.hidden]" hx-swap="outerHTML">
+<section id="charts" class="anchor card ftable-card" aria-labelledby="charts-title" hx-get="{% url 'fleet:server_detail' server.pk %}?part=charts&range={{ range_key }}" hx-trigger="every 30s" hx-swap="outerHTML">
   <div class="ploc-head set-head sd-head">
     <div><h2 class="section-title" id="charts-title">History</h2>
-      {% if charts.data_from %}<p class="ft-sub mb-0">Recording since {{ charts.data_from|date:"j M, H:i" }}</p>{% endif %}</div>
+      {% if charts.data_from %}<p class="ft-sub mb-0">Data from {{ charts.data_from|date:"j M, H:i" }}</p>{% endif %}</div>
     <div class="segmented" role="group" aria-label="Time range">
       {% for r in ranges %}
         <button type="button" class="{% if r == range_key %}active{% endif %}" aria-pressed="{% if r == range_key %}true{% else %}false{% endif %}"
@@ -402,7 +402,8 @@
 </section>
 {% endif %}
 
-<section id="activity" class="anchor card ftable-card" aria-labelledby="activity-title">
+{% partialdef activity inline %}
+<section id="activity" class="anchor card ftable-card" aria-labelledby="activity-title" {% if oob %}hx-swap-oob="true"{% endif %}>
   <div class="ploc-head"><h2 class="section-title" id="activity-title">Recent commands</h2>{% if perms.operations.view_job and recent_commands %}<a class="ft-action" href="{% url 'operations:job_list' %}">See all</a>{% endif %}</div>
   <table class="table table-hover align-middle ftable">
     <thead><tr><th scope="col">Command</th><th scope="col">Status</th><th scope="col">When</th><th><span class="visually-hidden">Open</span></th></tr></thead>
@@ -417,6 +418,7 @@
     </tbody>
   </table>
 </section>
+{% endpartialdef %}
 
 <section id="about" class="anchor card ftable-card" aria-labelledby="about-title">
   <div class="ploc-head set-head"><h2 class="section-title" id="about-title">About</h2></div>

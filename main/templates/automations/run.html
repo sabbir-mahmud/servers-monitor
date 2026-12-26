@@ -4,7 +4,7 @@
 {% block content %}
 <a class="back-link" href="{% url 'automations:detail' a.pk %}">{% icon "arrow-left" 15 %} {{ a.name }}</a>
 {% partialdef run inline %}
-<div id="run" {% if run.is_open %}hx-get="{% url 'automations:run' a.pk run.pk %}" hx-trigger="every 2s [!document.hidden]" hx-swap="outerHTML"{% endif %}>
+<div id="run" {% if run.is_open %}hx-get="{% url 'automations:run' a.pk run.pk %}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
 <header class="profile-head">
   <span class="avatar avatar-lg avatar-shared" aria-hidden="true">{% if a.kind == "deploy" %}{% icon "rocket" 24 %}{% elif a.kind == "script" %}{% icon "code" 24 %}{% else %}{% icon "play" 24 %}{% endif %}</span>
   <div class="min-w-0 flex-grow-1">

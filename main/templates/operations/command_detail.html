@@ -12,7 +12,7 @@
     {% command_badge command.status %}
     <span class="mono fw-normal">{{ command.job.summary }}</span>
     {% if command.exit_code is not None %}<span class="chip">exit {{ command.exit_code }}</span>{% endif %}
-    {% if command.finished_at and command.delivered_at %}<span class="chip">{% icon "clock" 12 %} {{ command.delivered_at|timesince:command.finished_at }}</span>{% endif %}
+    {% if command.finished_at and command.delivered_at %}<span class="chip">{% icon "clock" 12 %} {{ command.duration|duration_td }}</span>{% endif %}
     {% if command.status == "pending" %}<span class="muted small fw-normal">Waiting for the agent's next poll…</span>{% endif %}
     {% if command.status == "expired" %}<span class="muted small fw-normal">No agent picked this up in time. Is the server online?</span>{% endif %}
     {% if command.status == "lost" %}<span class="muted small fw-normal">Delivered, but no result arrived before the timeout.</span>{% endif %}

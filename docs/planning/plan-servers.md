@@ -29,7 +29,7 @@ The first kind needs only a dashboard update, so it comes first.
 | [6](#phase-6-security-view) | Open ports, sign-ins, firewall | Yes | M | 3 |
 | [7](#phase-7-log-search) | Search logs, alert on a pattern | Yes | L | |
 
-**Built together:** all agent changes are in one release, **2.5.0**, so each server is upgraded
+**Built together:** all agent changes are in one release, **2.5.1**, so each server is upgraded
 once.
 Sizes are S, M and L, as in features.md.
 

@@ -192,6 +192,27 @@ def test_journal_search_quotes_the_text(cfg):
     assert plan.ok_codes == (0, 1)  # 1 is "no match", not a failure
 
 
+def test_journal_results_are_shown_oldest_first(cfg, monkeypatch):
+    script = "echo new; echo old; echo '    more of old'"
+    plan = sma.Plan(argv=["/bin/sh", "-c", script], newest_first=True)
+    monkeypatch.setattr(sma, "plan_command", lambda *a: plan)
+    relay = FakeRelay()
+    sma.Executor(cfg, relay)._run("s1", "log_search", {})
+    assert relay.sent[-1]["output"] == "old\n    more of old\nnew\n"
+    plan = None
+    monkeypatch.undo()
+    args = {"source": "journal", "name": "web", "query": "x"}
+    assert "--reverse" in sma.plan_command(cfg, "log_search", args).argv
+
+
+def test_searched_text_isnt_written_to_the_log(cfg, caplog):
+    """It would match itself, and trip log alerts, wherever syslog is a declared log."""
+    caplog.set_level("INFO")
+    for args in ({"name": "app", "query": "needle"}, {"name": "gone", "filter": "needle"}):
+        sma.Executor(cfg, FakeRelay())._run("s1", "log_search", args)
+    assert "log_search" in caplog.text and "needle" not in caplog.text
+
+
 def test_search_output_and_empty_result_from_a_command(cfg, monkeypatch):
     script = "for i in 1 2 3 4; do echo Hit $i; echo miss; done"
     for wanted, expect in (("hit", "Hit 3\nHit 4\n"), ("absent", "Nothing.\n")):

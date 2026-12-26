@@ -42,7 +42,7 @@
 <div class="stack">
 <div data-sort="runs">
 {% partialdef history inline %}
-<div id="history" class="stack-in" {% if has_open %}hx-get="{% url 'automations:detail' a.pk %}" hx-trigger="every 3s [!document.hidden]" hx-swap="outerHTML"{% endif %}>
+<div id="history" class="stack-in" {% if has_open %}hx-get="{% url 'automations:detail' a.pk %}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
   <section class="card ftable-card" aria-label="Right now">
   <table class="table align-middle ftable ft-pairs">
     <tbody>

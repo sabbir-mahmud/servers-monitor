@@ -1,11 +1,13 @@
 """Servers plan, phases 3 to 7: health facts, containers, backups, the security view, log
 search and log alerts."""
 
+import re
 import subprocess
 import time
 from datetime import timedelta
 
 import pytest
+from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -407,3 +409,21 @@ def test_log_alerts_belong_to_their_server(keyed, client, admin_user):
     LogRule.objects.bulk_create(LogRule(server=keyed.server, **RULE) for _ in range(20))
     client.post(reverse("fleet:log_rule_create", args=[keyed.server.pk]), RULE)
     assert keyed.server.log_rules.count() == 20
+
+
+def test_commands_run_here_appear_without_reloading(agent, client, operator):
+    agent.heartbeat(facts())
+    client.force_login(operator)
+    post_job(client, agent.server, action="tail_log", name="nginx_error", lines=5)
+    url = reverse("fleet:server_detail", args=[agent.server.pk])
+    html = client.get(url, {"part": "live"}, HTTP_HX_REQUEST="true").content.decode()
+    assert "tail_log nginx_error" in html and html.count('id="activity"') == 1
+
+
+def test_no_template_needs_code_evaluation():
+    """htmx runs `[filters]` and `js:` values with eval, which the CSP refuses."""
+    for path in (settings.BASE_DIR / "templates").rglob("*.html"):
+        text = path.read_text()
+        for trigger in re.findall(r'hx-trigger="([^"]*)"', text):
+            assert not re.search(r"(^|\s)\[", trigger), path
+        assert "hx-on" not in text and "'js:" not in text, path
